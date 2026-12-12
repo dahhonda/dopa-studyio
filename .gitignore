@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# パイプラインの作業ファイル（実在の書籍の PDF・抽出結果・生成物を置く場所。絶対にコミットしない）
+/data/
+/output/
+
+# サンプル教材のビルド結果
+/samples/**/*.pdf
+
+.env
+.env.*
+.DS_Store
