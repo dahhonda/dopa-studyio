@@ -1,0 +1,79 @@
+"""パイプラインのコマンドライン。
+
+    uv run dopa register --pdf ../samples/web-api-performance/book.pdf --owner-id <id>   # ローカル開発用
+    uv run dopa parse --material-id <id>
+    uv run dopa generate --material-id <id> [--limit-chunks 3]
+
+接続先は環境変数で決める。
+    AMPLIFY_BACKEND_URL  Data API（ローカルなら http://localhost:3001）
+    AWS_REGION           本番のみ。ap-northeast-1
+    DOPA_STORAGE         local:<dir> または s3://<bucket>（既定は local:../data/storage）
+    DOPA_LLM_*           LLM の接続先（dopa_pipeline/llm.py を参照）
+"""
+
+import argparse
+import uuid
+from pathlib import Path
+
+import pymupdf
+
+from dopa_pipeline import storage as storage_module
+from dopa_pipeline.backend import DataApi
+from dopa_pipeline.generate_step import run_generate
+from dopa_pipeline.llm import Llm
+from dopa_pipeline.parse_step import run_parse
+from dopa_pipeline.storage import material_key
+
+
+def register(api: DataApi, storage: storage_module.Storage, pdf: Path, owner_id: str, title: str | None) -> str:
+    """本番では Web の資料管理画面が行う登録を、ローカル開発用に CLI から行う。"""
+    data = pdf.read_bytes()
+    metadata = pymupdf.open("pdf", data).metadata or {}
+    material_id = str(uuid.uuid4())
+    key = material_key(material_id, "source.pdf")
+    storage.put(key, data, "application/pdf")
+    resolved_title = title or metadata.get("title") or pdf.stem
+    api.insert(
+        "materials",
+        [
+            {
+                "id": material_id,
+                "owner_id": owner_id,
+                "title": resolved_title,
+                "author": metadata.get("author") or None,
+                "s3_key": key,
+                "status": "uploading",
+                "account_name": f"📘 {resolved_title}bot",
+                "account_avatar_seed": material_id,
+            }
+        ],
+    )
+    return material_id
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="dopa")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_register = sub.add_parser("register", help="資料を登録する（ローカル開発用）")
+    p_register.add_argument("--pdf", type=Path, required=True)
+    p_register.add_argument("--owner-id", required=True)
+    p_register.add_argument("--title")
+
+    p_parse = sub.add_parser("parse", help="PDF を解析してチャンクと図を保存する")
+    p_parse.add_argument("--material-id", required=True)
+
+    p_generate = sub.add_parser("generate", help="知識項目と投稿を生成する")
+    p_generate.add_argument("--material-id", required=True)
+    p_generate.add_argument("--limit-chunks", type=int, help="先頭のチャンクだけで試す")
+
+    args = parser.parse_args()
+    api = DataApi.from_env()
+    storage = storage_module.from_env()
+
+    if args.command == "register":
+        print(register(api, storage, args.pdf, args.owner_id, args.title))
+    elif args.command == "parse":
+        run_parse(api, storage, args.material_id)
+    elif args.command == "generate":
+        run_generate(api, Llm.from_env(), args.material_id, args.limit_chunks)
