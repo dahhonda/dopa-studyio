@@ -1,0 +1,77 @@
+"""サンプル教材の PDF を組み立てて、解析の結果を確かめる。"""
+
+import importlib.util
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from dopa_pipeline.parse import ScannedPdfError, parse_pdf
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE = ROOT / "samples/web-api-performance/book.md"
+
+
+def _build_sample() -> bytes:
+    spec = importlib.util.spec_from_file_location("build_sample_pdf", ROOT / "pipeline/scripts/build_sample_pdf.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    meta, chapters, vectors, images = module.parse(SAMPLE.read_text())
+    doc = module.layout(meta, chapters, images)
+    module.decorate(doc, chapters, vectors)
+    doc.set_metadata({"title": meta["title"], "author": meta["author"]})
+    return doc.tobytes()
+
+
+@pytest.fixture(scope="module")
+def result():
+    return parse_pdf(_build_sample())
+
+
+def test_metadata(result):
+    assert result.title == "Web API パフォーマンス設計入門"
+    assert result.page_count == 12
+
+
+def test_chunks_follow_bookmarks(result):
+    paths = [c.toc_path for c in result.chunks]
+    assert ["第2章 キャッシュ設計", "2.2 TTL を短くすれば安全、ではない"] in paths
+    # 見出しだけの章の扉はチャンクにしない
+    assert ["第2章 キャッシュ設計"] not in paths
+    for chunk in result.chunks:
+        assert 1 <= chunk.page_start <= chunk.page_end <= result.page_count
+        # どのチャンクにもページの区切りの目印がある
+        assert f"〔p.{chunk.page_start}〕" in chunk.text
+
+
+def test_page_numbers_are_not_in_text(result):
+    for chunk in result.chunks:
+        for line in chunk.text.splitlines():
+            assert not line.strip().isdigit()
+
+
+def test_figures(result):
+    kinds = sorted((f.page, f.kind) for f in result.figures)
+    assert kinds == [(3, "raster"), (6, "vector"), (12, "vector")]
+    captions = {f.page: f.caption_candidate for f in result.figures}
+    # 折り返したキャプションも最後までつながる
+    assert captions[6] == "図2-1 キャッシュアサイドの読み込みの流れ。キャッシュにないときだけデータベースを読む"
+    assert captions[12] == "図4-1 サーキットブレーカーの状態遷移"
+
+
+def test_vector_figure_is_a_pdf_with_labels_and_without_body_text(result):
+    figure = next(f for f in result.figures if f.page == 6)
+    assert figure.original_ext == "pdf"
+    assert figure.preview is not None
+    text = pymupdf.open("pdf", figure.original)[0].get_text()
+    assert "まずキャッシュを見る" in text
+    assert "データベース" in text
+    # 図の直前の段落の最後の行は含めない
+    assert "から返す" not in text
+
+
+def test_scanned_pdf_is_rejected():
+    doc = pymupdf.open()
+    doc.new_page().draw_rect(pymupdf.Rect(50, 50, 300, 300), fill=(0.5, 0.5, 0.5))
+    with pytest.raises(ScannedPdfError):
+        parse_pdf(doc.tobytes())
