@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "post_generation.schema.json",
+  "title": "PostGeneration",
+  "description": "1 つの知識項目から LLM が生成した、切り口の違う投稿の一覧。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["posts"],
+  "properties": {
+    "posts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/Post" }
+    }
+  },
+  "$defs": {
+    "Post": {
+      "title": "Post",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["style", "body", "detail"],
+      "properties": {
+        "style": {
+          "type": "string",
+          "description": "surprise: 意外な発見型 / question: 問題提起型 / tips: 実務 Tips 型 / quiz: クイズ型",
+          "enum": ["surprise", "question", "tips", "quiz"]
+        },
+        "body": {
+          "type": "string",
+          "description": "タイムラインに表示する本文。X の投稿のように、思わず読みたくなる書き出しにする。",
+          "minLength": 40,
+          "maxLength": 400
+        },
+        "detail": {
+          "type": "string",
+          "description": "投稿を開いたときに表示する詳しい解説。",
+          "minLength": 80,
+          "maxLength": 1200
+        },
+        "quiz": {
+          "description": "style が quiz のときだけ持つ。",
+          "$ref": "#/$defs/Quiz"
+        }
+      }
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "choices", "answer_index", "explanation"],
+      "properties": {
+        "question": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "choices": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+        },
+        "answer_index": {
+          "type": "integer",
+          "description": "choices のうち正解の添字（0 始まり）。",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "explanation": { "type": "string", "minLength": 10, "maxLength": 400 }
+      }
+    }
+  }
+}
