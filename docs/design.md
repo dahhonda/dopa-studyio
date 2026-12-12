@@ -366,11 +366,22 @@ dopa_studyio/
 
 | 項目 | 内容 | 確認方法・対策 |
 |---|---|---|
-| CLI | 開発機の AWS CLI（2.43.5）で `aws amplifygen3` が使えるか | `aws amplifygen3 help` で確認する |
-| Data API の署名 | Python から `service_role` で呼ぶときの SigV4 の署名方法（サービス名など）。公式 SDK は JS のみ | 実装の最初に疎通確認する。だめなら状態更新と同じく Lambda（Node.js）経由にする |
+| ~~CLI~~ | ~~開発機の AWS CLI（2.43.5）で `aws amplifygen3` が使えるか~~ | **解決済み**（2026-12-12）。使える |
+| ~~Data API の署名~~ | ~~Python から `service_role` で呼ぶときの SigV4 の署名方法~~ | **解決済み**（2026-12-12）。本番のバックエンドに対して、botocore の署名で insert / select / delete できた。注意点は下の「スパイクで分かったこと」 |
 | Data API のサイズ制限 | 署名付きリクエストのボディは 1 MiB まで。64 KiB を超えると、混雑時に 503 が返ることがある | チャンク・投稿の書き込みを小分けにし、503 は待ってからリトライする |
 | コールドスタート | Managed Instances では新しいインスタンスのイメージキャッシュが空で、毎回フルで pull する。SOCI（遅延 pull）が使えるかはドキュメントに記載がない | vLLM イメージを小さく保つ。重みは S3 から読み込む |
 | CUDA の互換性 | Managed Instances（Bottlerocket）の GPU ドライバと vLLM イメージの CUDA のバージョン差 | `VLLM_ENABLE_CUDA_COMPATIBILITY=1` の要否を検証する |
 | 容量不足 | GPU を確保できないとき、タスクは長時間 PROVISIONING のまま止まる | Step Functions のタイムアウトで打ち切る。サブネットを複数 AZ にする |
 | 生成速度 | バッチ時のスループット（1 冊 1 時間弱）は推定値 | サンプル教材で実測する |
 | ホストのメモリ | g6.xlarge のメモリは 16GB でぎりぎり | CPU オフロードは使わない |
+
+### 14.1 スパイクで分かったこと（Python から Data API を `service_role` で呼ぶ）
+
+[pipeline/scripts/spike_data_api.py](../pipeline/scripts/spike_data_api.py) で確認した。
+
+- 署名のサービス名は `amplifygen3`（`execute-api` ではない）。エンドポイントはこれを `amplifygen3:Connect` の権限として扱う。botocore の `SigV4Auth(credentials, "amplifygen3", region)` で署名すればよい。
+- バックエンドの URL（`https://<app>.backend.amplify.app`）にはリージョンが含まれないので、署名のリージョンは `AWS_REGION`（ap-northeast-1）から与える。
+- **クエリ文字列は、SigV4 の正規化と同じ規則でエンコードしてから送る。** httpx は `select=id,title` のカンマをそのまま送るが、botocore は署名の計算で `%2C` にするため、署名が一致せず 401（`invalid_credential`）になる。カンマを含まないクエリでは問題が出ないので気づきにくい。
+- `aws login` で取得した認証情報を botocore で読むには、`botocore[crt]` が必要。
+- マイグレーションでは `service_role` にも明示的に grant しておく（`materials` はこの状態で動作を確認した。grant なしで動くかは試していない）。
+- ローカルスタックは署名を検証しないので、署名まわりの確認はデプロイ済みのバックエンドでしかできない。
