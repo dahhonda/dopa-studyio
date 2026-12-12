@@ -5,6 +5,7 @@
 """
 
 import os
+import re
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -51,11 +52,57 @@ def _check_pages(page_start: int, page_end: int) -> Callable[[KnowledgeExtractio
 
 
 def _check_quiz(generation: PostGeneration) -> None:
+    # クイズ以外の投稿に quiz が付いてくることがあるが、それは保存時に捨てるので検証では咎めない
     for post in generation.posts:
-        if (post.style == "quiz") != (post.quiz is not None):
-            raise ValueError("quiz は style が quiz の投稿にだけ付ける")
-        if post.quiz is not None and post.quiz.answer_index >= len(post.quiz.choices):
+        if post.style != "quiz":
+            continue
+        if post.quiz is None:
+            raise ValueError("style が quiz の投稿には quiz が要る")
+        if post.quiz.answer_index >= len(post.quiz.choices):
             raise ValueError("answer_index が choices の範囲外")
+
+
+# 同じ 1〜4 文字が 6 回以上続く（構造化出力で起きる、繰り返しが止まらなくなる暴走）。
+# 空白や改行の連続は害がないので対象にしない（保存時に clean_text でまとめる）
+REPETITION = re.compile(r"(\S.{0,3}?)\1{5,}", re.S)
+EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
+MAX_EMOJI = 3
+# 原典とこの文字数以上一致したら丸写しとみなす（空白・改行は除いて比べる）
+COPY_WINDOW = 25
+
+
+def clean_text(text: str) -> str:
+    """行頭・行末の空白と連続した空白を取り除き、3 行以上の空行を 1 行にまとめる。"""
+    lines = [re.sub(r"[ \t　]{2,}", " ", line).strip() for line in text.strip().splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+
+
+def _normalize(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+def check_post_text(text: str, source: str) -> None:
+    """投稿の本文・解説の機械的な検証。問題があれば ValueError（LLM に作り直させる）。"""
+    if m := REPETITION.search(text):
+        raise ValueError(f"同じ文字列の繰り返し: {m.group(0)[:20]}")
+    if len(EMOJI.findall(text)) > MAX_EMOJI:
+        raise ValueError("絵文字が多すぎる")
+    normalized, source_normalized = _normalize(text), _normalize(source)
+    for i in range(len(normalized) - COPY_WINDOW + 1):
+        if normalized[i : i + COPY_WINDOW] in source_normalized:
+            raise ValueError(f"原典の丸写し: {normalized[i : i + COPY_WINDOW]}")
+
+
+def _check_posts(source: str) -> Callable[[PostGeneration], None]:
+    def validate(generation: PostGeneration) -> None:
+        _check_quiz(generation)
+        for post in generation.posts:
+            check_post_text(post.body, source)
+            check_post_text(post.detail, source)
+            if post.style == "quiz" and post.quiz is not None:
+                check_post_text(post.quiz.question + "".join(c.root for c in post.quiz.choices), source)
+
+    return validate
 
 
 def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | None = None) -> str:
@@ -103,7 +150,7 @@ def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | N
                 prompts.POST_SYSTEM,
                 prompts.post_user(title, row["summary"], row["topics"], chunk["text"]),
                 PostGeneration,
-                validate=_check_quiz,
+                validate=_check_posts(chunk["text"]),
             )
 
         post_rows: list[Row] = []
@@ -114,9 +161,9 @@ def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | N
                         **owner,
                         "knowledge_item_id": item_row["id"],
                         "style": post.style,
-                        "body": post.body,
-                        "detail": post.detail,
-                        "quiz": post.quiz.model_dump(mode="json") if post.quiz else None,
+                        "body": clean_text(post.body),
+                        "detail": clean_text(post.detail),
+                        "quiz": post.quiz.model_dump(mode="json") if post.style == "quiz" else None,
                         "page_refs": item_row["page_refs"],
                     }
                 )
