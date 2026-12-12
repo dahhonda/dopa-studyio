@@ -1,0 +1,35 @@
+[project]
+name = "dopa-pipeline"
+version = "0.1.0"
+description = "資料（PDF）を解析し、学習用の投稿や動画の設計図を生成するパイプライン"
+requires-python = ">=3.13"
+dependencies = [
+    "botocore[crt]>=1.40",
+    "httpx>=0.28",
+    "openai>=2.0",
+    "pydantic>=2.11",
+    "pymupdf>=1.26",
+]
+
+[project.scripts]
+dopa = "dopa_pipeline.cli:main"
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator>=0.30",
+    "pytest>=8.4",
+    "ruff>=0.13",
+]
+
+[build-system]
+requires = ["uv_build>=0.8"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

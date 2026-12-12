@@ -46,8 +46,7 @@ def sigv4_encoded_url(url: str) -> str:
     """
     parts = urlsplit(url)
     query = "&".join(
-        f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}"
-        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}" for k, v in parse_qsl(parts.query, keep_blank_values=True)
     )
     return urlunsplit(parts._replace(query=query))
 
