@@ -48,7 +48,8 @@
       "title": "Quiz",
       "type": "object",
       "additionalProperties": false,
-      "required": ["question", "choices", "answer_index", "explanation"],
+      "$comment": "項目の順番は LLM が書く順番になる。answer_index を explanation より前に置くと、answer_index を書いたところで閉じようとして閉じられず、空白を出し続けて止まらなくなることがあった。answer_index は最後に置く",
+      "required": ["question", "choices", "explanation", "answer_index"],
       "properties": {
         "question": { "type": "string", "minLength": 5, "maxLength": 200 },
         "choices": {
@@ -57,13 +58,13 @@
           "maxItems": 4,
           "items": { "type": "string", "minLength": 1, "maxLength": 80 }
         },
+        "explanation": { "type": "string", "minLength": 10, "maxLength": 400 },
         "answer_index": {
           "type": "integer",
           "description": "choices のうち正解の添字（0 始まり）。",
           "minimum": 0,
           "maximum": 3
-        },
-        "explanation": { "type": "string", "minLength": 10, "maxLength": 400 }
+        }
       }
     }
   }

@@ -18,11 +18,11 @@ class Quiz(BaseModel):
     )
     question: Annotated[str, Field(max_length=200, min_length=5)]
     choices: Annotated[list[Choice], Field(max_length=4, min_length=2)]
+    explanation: Annotated[str, Field(max_length=400, min_length=10)]
     answer_index: Annotated[int, Field(ge=0, le=3)]
     """
     choices のうち正解の添字（0 始まり）。
     """
-    explanation: Annotated[str, Field(max_length=400, min_length=10)]
 
 
 class Post(BaseModel):
