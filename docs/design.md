@@ -114,7 +114,7 @@ flowchart TB
     EB["EventBridge"]
     SFN["Step Functions"]
     PARSE["解析タスク<br/>Fargate"]
-    GEN["生成タスク<br/>ECS Managed Instances（g6.xlarge / L4）<br/>vLLM + ワーカー"]
+    GEN["生成タスク<br/>ECS Managed Instances（g6.xlarge / L4 ほか）<br/>vLLM + ワーカー"]
     TTS["音声タスク<br/>Fargate + VOICEVOX"]
     STAT["状態更新 Lambda"]
     ECR[("ECR")]
@@ -237,6 +237,8 @@ flowchart LR
 **構成**
 
 - インスタンス: g6.xlarge（NVIDIA L4 24GB）、オンデマンド。Spot は中断に備えたリトライ設計が必要なので後回しにする。
+  - 在庫切れに備えて、g6.2xlarge（同じ L4 1 枚で CPU とメモリが倍）、g5.xlarge・g5.2xlarge（A10G 24GB）も候補に入れる。どれも g6.xlarge より高く（g5.xlarge は約 1.25 倍）、Managed Instances は候補の中から安いものを選ぶ。
+  - L4 と A10G のどちらでも動くよう、KV キャッシュは FP8 にしない（A10G で FP8 の KV キャッシュが使えるかは確かめていない。16k トークン × 8 本なら FP16 でも収まる）。
 - 1 つのタスク定義に 2 つのコンテナを並べる。
   - `vllm`: OpenAI 互換サーバー
   - `worker`: Python。OpenAI 互換 API で `vllm` を呼ぶ
@@ -246,7 +248,7 @@ flowchart LR
 - モデルの重み（約 16GB）はコンテナイメージに焼き込まず、S3 から読み込む。
   - 重みは [cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit](https://huggingface.co/cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit)（L4 1 枚での実働例があるもの）を `s3://<bucket>/models/gemma-4-26B-A4B-it-AWQ-4bit/` に置き、vLLM の Run:ai Model Streamer（`--load-format runai_streamer`）で S3 から直接読む。
   - vLLM は公式イメージ `vllm/vllm-openai` をバージョン固定で Docker Hub から pull する。
-- vLLM の L4 向け設定の目安: `--max-num-seqs` を 8〜16 に下げる、長いコンテキストでは chunked prefill を使う、テキストのみなのでマルチモーダル入力を無効にする、KV キャッシュは FP8 にする。
+- vLLM の L4 向け設定の目安: `--max-num-seqs` を 8〜16 に下げる、長いコンテキストでは chunked prefill を使う、テキストのみなのでマルチモーダル入力を無効にする、KV キャッシュは FP8 にする（L4 だけで動かす場合。今は A10G も候補なので使っていない）。
 - ネットワーク: NAT ゲートウェイ（月 $45 前後）を置かず、パブリックサブネットだけにする。タスクのネットワークモードは `host` にして、インスタンスのパブリック IP で Data API に出る（`awsvpc` だとタスクにパブリック IP が付かない）。ワーカーは `localhost` で vLLM を呼ぶ。S3 にはゲートウェイエンドポイントを通る。
 - ワーカーは、同じタスクの vLLM がモデルを読み込み終わる（`/v1/models` が応答する）まで待ってから生成を始める。待っているあいだのジョブの段階は `waiting_gpu`。
 - インスタンスロールの名前は `ecsInstanceRole` で始める。AWS 管理の基盤ロールのポリシーは、その名前のロールにしか `iam:PassRole` を許さない。

@@ -140,7 +140,9 @@ export class DopaStack extends Stack {
       instanceRequirements: {
         vCpuCountMin: 4,
         memoryMin: Size.gibibytes(16),
-        allowedInstanceTypes: ["g6.xlarge"],
+        // 第一候補は g6.xlarge（L4）。在庫がないときに備えて、同じ GPU 1 枚で CPU とメモリが倍のサイズ（2xlarge）と、
+        // 1 世代前の g5（A10G 24GB）も候補に入れる。どれも g6.xlarge より高い。Managed Instances は候補の中から安いものを選ぶ
+        allowedInstanceTypes: ["g6.xlarge", "g6.2xlarge", "g5.xlarge", "g5.2xlarge"],
         acceleratorTypes: [ec2.AcceleratorType.GPU],
         acceleratorManufacturers: [ec2.AcceleratorManufacturer.NVIDIA],
       },
@@ -167,14 +169,14 @@ export class DopaStack extends Stack {
       gpuCount: 1,
       memoryReservationMiB: 10240,
       entryPoint: ["vllm", "serve"],
-      // L4（24GB）向けの設定は docs/research_notes.md の「vLLM の設定（L4）」を参照
+      // L4（24GB）向けの設定は docs/research_notes.md の「vLLM の設定（L4）」を参照。
+      // KV キャッシュの FP8 は、A10G（Ampere）で使えるかを確かめていないので使わない（16k × 8 本なら FP16 でも収まる）
       command: [
         modelUri,
         "--load-format", "runai_streamer",
         "--served-model-name", SERVED_MODEL_NAME,
         "--max-model-len", "16384",
         "--max-num-seqs", "8",
-        "--kv-cache-dtype", "fp8",
         "--gpu-memory-utilization", "0.92",
         "--enable-chunked-prefill",
         "--max-num-batched-tokens", "4096",
@@ -184,11 +186,12 @@ export class DopaStack extends Stack {
       ],
       environment: {
         AWS_REGION: this.region,
-        TORCH_CUDA_ARCH_LIST: "8.9",
+        // L4（8.9）と A10G（8.6）のどちらでも動くようにする
+        TORCH_CUDA_ARCH_LIST: "8.6;8.9",
         // Bottlerocket の GPU ドライバがイメージの CUDA より古いときに備える（AWS のサンプルと同じ）
         VLLM_ENABLE_CUDA_COMPATIBILITY: "1",
         RUNAI_STREAMER_CONCURRENCY: "16",
-        // 読み込み中にホストのメモリを使いすぎないようにする（g6.xlarge は 16GB）
+        // 読み込み中にホストのメモリを使いすぎないようにする（xlarge は 16GB）
         RUNAI_STREAMER_MEMORY_LIMIT: String(4 * 1024 ** 3),
       },
       logging: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: "vllm" }),

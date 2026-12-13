@@ -7,7 +7,7 @@
 | S3 バケット | PDF・図・モデルの重み。非公開。ブラウザからは署名付き URL で PUT する |
 | VPC | パブリックサブネットだけ（3 AZ）。NAT なし。S3 はゲートウェイエンドポイント経由 |
 | 解析タスク | Fargate（1 vCPU / 4GB）。`dopa parse` |
-| 生成タスク | ECS Managed Instances（g6.xlarge）。vLLM と `dopa generate` のワーカー。ジョブがなくなると 5 分でインスタンスを止める |
+| 生成タスク | ECS Managed Instances（g6.xlarge。在庫がなければ g6.2xlarge・g5.xlarge・g5.2xlarge）。vLLM と `dopa generate` のワーカー。ジョブがなくなると 5 分でインスタンスを止める |
 | 音声タスク | Fargate（4 vCPU / 8GB）。VOICEVOX Engine と `dopa tts` のワーカー。ショートの台本を読み上げる |
 | Step Functions | `materials/{id}/source.pdf` が置かれたら、解析 → 生成 → 音声を順に走らせる。GPU の在庫切れで生成タスクが起動できないときは、約 10 分のあいだ起動し直す |
 | Lambda | タスクが起動できなかった・途中で落ちたときに、資料とジョブを失敗にし、理由を記録する |
@@ -25,7 +25,8 @@ npx cdk synth --quiet      # テンプレートの生成
 
 `aws` と `cdk` のコマンドは、AWS の認証情報があるターミナルで実行する。
 
-1. GPU のクォータを確かめる。「Running On-Demand G and VT instances」の値が 4 以上必要（g6.xlarge は 4 vCPU）。
+1. GPU のクォータを確かめる。「Running On-Demand G and VT instances」の値が 4 以上必要（xlarge は 4 vCPU）。
+   在庫切れのときに 2xlarge（8 vCPU）も使えるようにするには 8 以上にする。
 
    ```sh
    aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --region ap-northeast-1 --query Quota.Value
