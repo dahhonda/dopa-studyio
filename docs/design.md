@@ -186,7 +186,7 @@ s3://<bucket>/
 │   ├── source.pdf
 │   ├── figures/{figure_id}.{png|jpg|pdf}   # 埋め込み画像は元の形式、ベクター図は切り出した PDF
 │   ├── figures/{figure_id}.preview.png     # ベクター図の表示・LLM 用プレビュー
-│   └── shorts/{short_id}/audio.m4a
+│   └── shorts/{short_id}/audio.wav
 ├── models/{model_name}/                    # LLM の重み
 └── assets/characters/                      # 立ち絵（利用者が自分で配置する）
 ```
@@ -209,10 +209,8 @@ flowchart LR
   B --> C["解析タスク<br/>Fargate"]
   C --> D["状態: generate 開始"]
   D --> E["生成タスク<br/>ECS MI / GPU<br/>タイムアウト 3 時間"]
-  E --> F{"ショートを作る？"}
-  F -- "はい" --> G["音声タスク<br/>Fargate"]
-  F -- "いいえ" --> H["状態: 完了"]
-  G --> H
+  E --> G["音声タスク<br/>Fargate + VOICEVOX"]
+  G --> H["完了"]
   C & E & G -. "失敗" .-> X["状態: 失敗"]
 ```
 
@@ -267,11 +265,13 @@ flowchart LR
 - 生成: サンプル教材（12 ページ・15 チャンク）で約 3 分（実測）。実在の書籍 1 冊分は未計測。
 - 費用: g6.xlarge のオンデマンド $1.167/時 + Managed Instances の管理費 $0.091/時 ≒ 1 冊あたり約 $1.3。
 
-### 7.4 音声タスク（Fargate / CPU、「できれば」の範囲）
+### 7.4 音声タスク（Fargate / CPU）
 
-- 重要度が高い上位 30 項目程度について、ショートのエピソード JSON（セリフ・話者・画面構成）を生成タスクの中で作っておく。
-- 音声タスクでは VOICEVOX Engine（CPU 版）でセリフごとに WAV を作り、その実際の長さからタイムラインを確定する（秒数は LLM に決めさせない）。
-- ffmpeg でセリフの音声を 1 本の m4a に連結し、S3 に保存する。動画のエンコードはしない。
+- 重要度が高い上位 30 項目（`DOPA_SHORTS_PER_MATERIAL`）について、ショートのエピソード JSON（[schemas/episode.schema.json](../schemas/episode.schema.json)）を生成タスクの中で作っておく（`shorts` テーブル）。
+- 音声タスクは、VOICEVOX Engine（CPU 版、`voicevox/voicevox_engine:cpu-*`）とワーカーを 1 つのタスクに並べる（4 vCPU / 8GB）。ワーカーは `localhost` で VOICEVOX を呼ぶ。
+- セリフごとに WAV を作り、その実際の長さからタイムライン（セリフごとの開始・終了の秒数）を確定する（秒数は LLM に決めさせない）。
+- セリフの音声は Python の `wave` で 1 本の WAV につなぎ、S3（`materials/{id}/shorts/{short_id}/audio.wav`）に保存する。ffmpeg は使わず、圧縮もしない（30〜60 秒で 1.5〜3MB 程度）。動画のエンコードもしない。
+- 音声タスクが失敗しても、投稿はすでに表示されているので、資料は「完了」のままにする。
 
 ### 7.5 LLM 呼び出しの抽象化
 
@@ -308,8 +308,9 @@ flowchart LR
 | 構成 | キャラクター 2 人の掛け合い。立ち絵（静止画）と字幕 |
 | 元ネタ | 1 つの知識項目から 1 本。1 冊あたり重要度上位 30 本程度 |
 | キャラクター | ずんだもん、四国めたん。VOICEVOX のクレジットを表示する |
-| 立ち絵 | リポジトリに含めない。S3 の `assets/characters/` に利用者が自分で配置し、パスを設定で指定する |
-| 再生 | MP4 は作らない。ブラウザ上で Remotion Player がエピソード JSON と音声（m4a）を読み込んで描画する |
+| 立ち絵 | リポジトリに含めない。S3 の `assets/characters/zundamon.png`・`metan.png`（拡張子は問わない）に利用者が自分で配置する。置いていなければ、名前入りの丸を代わりに出す |
+| 再生 | MP4 は作らない。ブラウザ上で Remotion Player がエピソード JSON と音声（WAV）を読み込んで描画する。音声と立ち絵は、サーバールートが発行する署名付き URL で読む |
+| 画面 | 縦スワイプ（CSS の scroll snap）。見ている動画とその前後だけ Player を描き、見ている動画を自動で再生する（最初の 1 本はブラウザの制限でタップが要る） |
 
 エピソード JSON は、今後のゆっくり解説・クイズ・講義動画と共通の中間表現にする。LLM が出すのはシーンの種類（`dialogue`、`quiz`、`diagram` など）とパラメーターだけで、レイアウトや演出は Remotion のコンポーネント側で固定する。
 
