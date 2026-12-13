@@ -217,7 +217,10 @@ flowchart LR
 ```
 
 - 各タスクは `ecs:runTask.sync` で起動する。生成タスクは `LaunchType` ではなく `CapacityProviderStrategy` で Managed Instances のキャパシティプロバイダーを指定する。
-- 状態の書き込み（開始・完了・失敗）は小さな Lambda が Data API を呼んで行う。進捗（n/m 件）はタスク自身が書く。
+- 状態の書き込みは、基本的にタスク自身が行う（開始・進捗（n/m 件）・完了・タスク内で起きた失敗）。Lambda が書くのは、タスク自身には書けないものだけ。
+  - 生成タスクを起動する前に、資料を「生成中」にする（GPU の起動を待つあいだも「解析中」のままにしないため）。
+  - タスクが起動できなかった・途中で落ちた・時間切れで止められたときに、資料を「失敗」に、実行中のまま残ったジョブを失敗にする。前の世代の投稿が表示されている資料は「完了」に戻す。
+- `runTask.sync` は、コンテナが異常終了してもタスクが止まれば成功扱いになる。終了コードを Choice で確かめる。
 - 解析を GPU から切り離しているので、壊れた PDF のときは GPU の起動（10〜15 分）を待たずにすぐ失敗がわかる。
 
 ### 7.2 解析タスク（Fargate / CPU）
@@ -243,7 +246,12 @@ flowchart LR
   - 選定理由: L4 での実働例がある、MoE で速い（推論時に使うのは 4B 分）、Apache 2.0、日本語の品質が上位
   - モデル名は設定で差し替えられるようにする。Qwen3.6-27B（AWQ）と数十件ずつ出力を比べる A/B 比較は実装後に行う。
 - モデルの重み（約 16GB）はコンテナイメージに焼き込まず、S3 から読み込む。
+  - 重みは [cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit](https://huggingface.co/cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit)（L4 1 枚での実働例があるもの）を `s3://<bucket>/models/gemma-4-26B-A4B-it-AWQ-4bit/` に置き、vLLM の Run:ai Model Streamer（`--load-format runai_streamer`）で S3 から直接読む。
+  - vLLM は公式イメージ `vllm/vllm-openai` をバージョン固定で Docker Hub から pull する。
 - vLLM の L4 向け設定の目安: `--max-num-seqs` を 8〜16 に下げる、長いコンテキストでは chunked prefill を使う、テキストのみなのでマルチモーダル入力を無効にする、KV キャッシュは FP8 にする。
+- ネットワーク: NAT ゲートウェイ（月 $45 前後）を置かず、パブリックサブネットだけにする。タスクのネットワークモードは `host` にして、インスタンスのパブリック IP で Data API に出る（`awsvpc` だとタスクにパブリック IP が付かない）。ワーカーは `localhost` で vLLM を呼ぶ。S3 にはゲートウェイエンドポイントを通る。
+- ワーカーは、同じタスクの vLLM がモデルを読み込み終わる（`/v1/models` が応答する）まで待ってから生成を始める。待っているあいだのジョブの段階は `waiting_gpu`。
+- インスタンスロールの名前は `ecsInstanceRole` で始める。AWS 管理の基盤ロールのポリシーは、その名前のロールにしか `iam:PassRole` を許さない。
 
 **生成の 2 段階**
 
@@ -373,7 +381,10 @@ dopa_studyio/
 | CUDA の互換性 | Managed Instances（Bottlerocket）の GPU ドライバと vLLM イメージの CUDA のバージョン差 | `VLLM_ENABLE_CUDA_COMPATIBILITY=1` の要否を検証する |
 | 容量不足 | GPU を確保できないとき、タスクは長時間 PROVISIONING のまま止まる | Step Functions のタイムアウトで打ち切る。サブネットを複数 AZ にする |
 | 生成速度 | バッチ時のスループット（1 冊 1 時間弱）は推定値 | サンプル教材で実測する |
-| ホストのメモリ | g6.xlarge のメモリは 16GB でぎりぎり | CPU オフロードは使わない |
+| ホストのメモリ | g6.xlarge のメモリは 16GB でぎりぎり | CPU オフロードは使わない。Run:ai Model Streamer の読み込みバッファを 4GiB に制限する |
+| GPU のクォータ | 新しいアカウントでは、G 系インスタンスのオンデマンドの vCPU 上限が 0 のことがある | デプロイ前に Service Quotas の「Running On-Demand G and VT instances」が 4 以上かを確かめる |
+| インスタンスのパブリック IP | Managed Instances がパブリックサブネットの自動割り当て設定に従ってパブリック IP を付けるかは、ドキュメントに記載がない。付かないと ECS にも Data API にも届かない | 初回の生成で確かめる。だめなら NAT インスタンスを置く |
+| host ネットワークのタスクロール | host ネットワークのタスクから、タスクロールの認証情報（S3・Data API）が取れるかは未確認 | 初回の生成で確かめる。だめなら `awsvpc` と NAT にする |
 
 ### 14.1 スパイクで分かったこと（Python から Data API を `service_role` で呼ぶ）
 
