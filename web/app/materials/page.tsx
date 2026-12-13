@@ -58,8 +58,22 @@ function processing(m: Material): boolean {
 
 export default function MaterialsPage() {
   const [materials, setMaterials] = useState<Material[] | null>(null);
-  // アップロードしたら読み直す
+  // アップロード・削除したら読み直す
   const [reloadKey, setReloadKey] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const remove = async (m: Material) => {
+    const message = processing(m)
+      ? `「${m.title}」は処理中です。削除すると処理は失敗します。削除しますか？`
+      : `「${m.title}」を削除しますか？投稿・ショート・いいねなどもまとめて消え、元に戻せません。`;
+    if (!window.confirm(message)) return;
+    setError(null);
+    // チャンク・知識項目・投稿・ショート・操作履歴は、外部キーの連鎖削除でまとめて消える。
+    // S3 の PDF・図・音声は v1 では残す（ブラウザから S3 は消せず、消すにはサーバーかパイプラインの処理が要る）
+    const { error: deleteError } = await backend().from("materials").delete().eq("id", m.id);
+    if (deleteError) setError(`削除できませんでした（${deleteError.message}）`);
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -87,6 +101,7 @@ export default function MaterialsPage() {
           <UploadButton onUploaded={() => setReloadKey((k) => k + 1)} />
         </div>
       </header>
+      {error && <p className="px-4 pt-3 text-sm text-red-600">{error}</p>}
       {materials === null && <p className="p-8 text-center text-sm text-zinc-500">読み込んでいます…</p>}
       {materials?.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">まだ資料がありません。</p>}
       <ul>
@@ -107,6 +122,13 @@ export default function MaterialsPage() {
                 </p>
                 {m.status === "failed" && job?.error && <p className="mt-1 text-xs text-red-600">{job.error}</p>}
               </div>
+              <button
+                type="button"
+                onClick={() => void remove(m)}
+                className="self-start rounded-full px-3 py-1 text-xs text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
+              >
+                削除
+              </button>
             </li>
           );
         })}
