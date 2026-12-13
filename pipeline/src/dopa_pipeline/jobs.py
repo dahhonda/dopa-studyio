@@ -26,8 +26,12 @@ class Job:
 
 
 @contextmanager
-def run_job(api: DataApi, material: Row, kind: str) -> Iterator[Job]:
-    """ジョブを running で作り、抜けるときに succeeded / failed にする。"""
+def run_job(api: DataApi, material: Row, kind: str, status_on_failure: str | None = "failed") -> Iterator[Job]:
+    """ジョブを running で作り、抜けるときに succeeded / failed にする。
+
+    失敗したときは資料の状態を status_on_failure にする（None なら変えない）。表示中の投稿が残る処理では、
+    失敗しても資料は使えるので failed にしない。
+    """
     row = api.insert(
         "jobs",
         [
@@ -50,6 +54,7 @@ def run_job(api: DataApi, material: Row, kind: str) -> Iterator[Job]:
             {"id": f"eq.{job.id}"},
             {"status": "failed", "error": f"{type(e).__name__}: {e}"[:2000], "finished_at": now(), "updated_at": now()},
         )
-        api.update("materials", {"id": f"eq.{material['id']}"}, {"status": "failed", "updated_at": now()})
+        if status_on_failure is not None:
+            api.update("materials", {"id": f"eq.{material['id']}"}, {"status": status_on_failure, "updated_at": now()})
         raise
     api.update("jobs", {"id": f"eq.{job.id}"}, {"status": "succeeded", "finished_at": now(), "updated_at": now()})

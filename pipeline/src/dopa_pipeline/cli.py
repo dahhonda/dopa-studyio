@@ -2,7 +2,8 @@
 
     uv run dopa register --pdf ../samples/web-api-performance/book.pdf --owner-id <id>   # ローカル開発用
     uv run dopa parse --material-id <id>
-    uv run dopa generate --material-id <id> [--limit-chunks 3]
+    uv run dopa generate --material-id <id> [--limit-chunks 3] [--chunk-seqs 9,10]
+    uv run dopa generate --material-id <id> --posts-only [--chunk-seqs 9,10]   # 投稿だけ書き直す
 
 接続先は環境変数で決める。
     AMPLIFY_BACKEND_URL  Data API（ローカルなら http://localhost:3001）
@@ -19,7 +20,7 @@ import pymupdf
 
 from dopa_pipeline import storage as storage_module
 from dopa_pipeline.backend import DataApi
-from dopa_pipeline.generate_step import run_generate
+from dopa_pipeline.generate_step import run_generate, run_regenerate_posts
 from dopa_pipeline.llm import Llm
 from dopa_pipeline.parse_step import run_parse
 from dopa_pipeline.storage import material_key
@@ -66,6 +67,14 @@ def main() -> None:
     p_generate = sub.add_parser("generate", help="知識項目と投稿を生成する")
     p_generate.add_argument("--material-id", required=True)
     p_generate.add_argument("--limit-chunks", type=int, help="先頭のチャンクだけで試す")
+    p_generate.add_argument(
+        "--chunk-seqs", type=lambda v: [int(x) for x in v.split(",")], help="対象のチャンクの番号（例: 9,10,13）"
+    )
+    p_generate.add_argument(
+        "--posts-only",
+        action="store_true",
+        help="表示中の知識項目はそのままに、投稿だけを書き直す（プロンプトの調整用）",
+    )
 
     args = parser.parse_args()
     api = DataApi.from_env()
@@ -76,4 +85,5 @@ def main() -> None:
     elif args.command == "parse":
         run_parse(api, storage, args.material_id)
     elif args.command == "generate":
-        run_generate(api, Llm.from_env(), args.material_id, args.limit_chunks)
+        run = run_regenerate_posts if args.posts_only else run_generate
+        run(api, Llm.from_env(), args.material_id, args.limit_chunks, args.chunk_seqs)

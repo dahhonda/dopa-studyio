@@ -105,7 +105,48 @@ def _check_posts(source: str) -> Callable[[PostGeneration], None]:
     return validate
 
 
-def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | None = None) -> str:
+def _select_chunks(chunks: list[Row], limit_chunks: int | None, chunk_seqs: list[int] | None) -> list[Row]:
+    if chunk_seqs is not None:
+        chunks = [c for c in chunks if c["seq"] in chunk_seqs]
+    if limit_chunks is not None:
+        chunks = chunks[:limit_chunks]
+    return chunks
+
+
+def _write_posts(llm: Llm, title: str, items: list[tuple[Row, Row]], job: Job, generation_id: str) -> list[Row]:
+    """知識項目ごとに投稿を書き、posts の行にする。items は (知識項目の行, 元のチャンク)。"""
+
+    def write(pair: tuple[Row, Row]) -> PostGeneration:
+        item, chunk = pair
+        return llm.structured(
+            prompts.POST_SYSTEM,
+            prompts.post_user(title, item["summary"], item["topics"], chunk["text"]),
+            PostGeneration,
+            validate=_check_posts(chunk["text"]),
+        )
+
+    post_rows: list[Row] = []
+    for (item, _), generation in _parallel(items, write, job, "writing_posts"):
+        for post in generation.posts if generation else []:
+            post_rows.append(
+                {
+                    "owner_id": item["owner_id"],
+                    "material_id": item["material_id"],
+                    "generation_id": generation_id,
+                    "knowledge_item_id": item["id"],
+                    "style": post.style,
+                    "body": clean_text(post.body),
+                    "detail": clean_text(post.detail),
+                    "quiz": post.quiz.model_dump(mode="json") if post.style == "quiz" else None,
+                    "page_refs": item["page_refs"],
+                }
+            )
+    return post_rows
+
+
+def run_generate(
+    api: DataApi, llm: Llm, material_id: str, limit_chunks: int | None = None, chunk_seqs: list[int] | None = None
+) -> str:
     material = load_material(api, material_id)
     by_id = {"id": f"eq.{material_id}"}
     generation_id = str(uuid.uuid4())
@@ -113,10 +154,11 @@ def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | N
     title = material["title"]
     api.update("materials", by_id, {"status": "generating", "updated_at": now()})
 
-    with run_job(api, material, "generate") as job:
-        chunks = api.select("chunks", {"material_id": f"eq.{material_id}"}, order="seq.asc")
-        if limit_chunks is not None:
-            chunks = chunks[:limit_chunks]
+    # すでに表示中の世代があれば、失敗しても前の投稿が出続けるので、資料は ready に戻す
+    status_on_failure = "ready" if material.get("current_generation_id") else "failed"
+    with run_job(api, material, "generate", status_on_failure) as job:
+        all_chunks = api.select("chunks", {"material_id": f"eq.{material_id}"}, order="seq.asc")
+        chunks = _select_chunks(all_chunks, limit_chunks, chunk_seqs)
 
         # 1. 知識項目の抽出
         def extract(chunk: Row) -> KnowledgeExtraction:
@@ -127,7 +169,7 @@ def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | N
                 validate=_check_pages(chunk["page_start"], chunk["page_end"]),
             )
 
-        items: list[tuple[Row, Row]] = []  # (知識項目の行, 元のチャンク)
+        items: list[tuple[Row, Row]] = []
         for chunk, extraction in _parallel(chunks, extract, job, "extracting"):
             for item in extraction.items if extraction else []:
                 row = {
@@ -144,29 +186,7 @@ def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | N
         api.insert("knowledge_items", [row for row, _ in items])
 
         # 2. 投稿の生成
-        def write_posts(pair: tuple[Row, Row]) -> PostGeneration:
-            row, chunk = pair
-            return llm.structured(
-                prompts.POST_SYSTEM,
-                prompts.post_user(title, row["summary"], row["topics"], chunk["text"]),
-                PostGeneration,
-                validate=_check_posts(chunk["text"]),
-            )
-
-        post_rows: list[Row] = []
-        for (item_row, _), generation in _parallel(items, write_posts, job, "writing_posts"):
-            for post in generation.posts if generation else []:
-                post_rows.append(
-                    {
-                        **owner,
-                        "knowledge_item_id": item_row["id"],
-                        "style": post.style,
-                        "body": clean_text(post.body),
-                        "detail": clean_text(post.detail),
-                        "quiz": post.quiz.model_dump(mode="json") if post.style == "quiz" else None,
-                        "page_refs": item_row["page_refs"],
-                    }
-                )
+        post_rows = _write_posts(llm, title, items, job, generation_id)
         api.insert("posts", post_rows)
 
         # 3. 表示する世代を切り替えて、古い世代を消す（知識項目を消すと投稿も消える）
@@ -175,3 +195,32 @@ def run_generate(api: DataApi, llm: Llm, material_id: str, limit_chunks: int | N
         job.progress(len(items), phase="done")
         print(f"知識項目 {len(items)} 件、投稿 {len(post_rows)} 件")
     return generation_id
+
+
+def run_regenerate_posts(
+    api: DataApi, llm: Llm, material_id: str, limit_chunks: int | None = None, chunk_seqs: list[int] | None = None
+) -> None:
+    """表示中の世代の知識項目はそのままに、投稿だけを書き直す（投稿のプロンプトを調整するとき用）。
+
+    世代は切り替えない。対象の知識項目の投稿だけを消して、同じ世代の投稿として書き直す。
+    """
+    material = load_material(api, material_id)
+    generation_id = material.get("current_generation_id")
+    if not generation_id:
+        raise LookupError("表示中の世代がない。先に dopa generate を最後まで流す")
+
+    with run_job(api, material, "generate", status_on_failure=None) as job:
+        all_chunks = api.select("chunks", {"material_id": f"eq.{material_id}"}, order="seq.asc")
+        chunks = {c["id"]: c for c in _select_chunks(all_chunks, limit_chunks, chunk_seqs)}
+        knowledge = api.select(
+            "knowledge_items", {"material_id": f"eq.{material_id}", "generation_id": f"eq.{generation_id}"}
+        )
+        items = [(k, chunks[k["chunk_id"]]) for k in knowledge if k["chunk_id"] in chunks]
+
+        post_rows = _write_posts(llm, material["title"], items, job, generation_id)
+        if items:
+            ids = ",".join(k["id"] for k, _ in items)
+            api.delete("posts", {"knowledge_item_id": f"in.({ids})"})
+        api.insert("posts", post_rows)
+        job.progress(len(items), phase="done")
+        print(f"知識項目 {len(items)} 件から、投稿 {len(post_rows)} 件を書き直した")
