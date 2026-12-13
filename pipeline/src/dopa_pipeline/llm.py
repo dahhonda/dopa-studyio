@@ -3,6 +3,8 @@
 DOPA_LLM_BASE_URL  既定は Ollama の http://localhost:11434/v1
 DOPA_LLM_MODEL     既定は gemma4:26b-a4b
 DOPA_LLM_BACKEND   ollama / vllm（thinking を無効にする方法が違う）
+DOPA_LLM_WAIT_SECONDS  LLM のサーバーが応答するまで待つ上限（既定 0 = 待たない）。クラウドでは、同じタスクの
+                       vLLM がモデルを読み込み終わるまで待つ
 """
 
 import json
@@ -11,7 +13,7 @@ import sys
 import time
 from typing import TypeVar
 
-from openai import OpenAI
+from openai import APIConnectionError, APIStatusError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
@@ -52,6 +54,7 @@ class Llm:
         temperature: float = 0.7,
         max_tokens: int = 4096,
         frequency_penalty: float = 0.3,
+        wait_seconds: int = 0,
     ):
         self.client = OpenAI(base_url=base_url, api_key=os.environ.get("DOPA_LLM_API_KEY", "unused"), timeout=600)
         self.model = model
@@ -59,6 +62,7 @@ class Llm:
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.frequency_penalty = frequency_penalty
+        self.wait_seconds = wait_seconds
 
     @classmethod
     def from_env(cls) -> "Llm":
@@ -68,7 +72,23 @@ class Llm:
             backend=os.environ.get("DOPA_LLM_BACKEND", "ollama"),
             max_tokens=int(os.environ.get("DOPA_LLM_MAX_TOKENS", "4096")),
             frequency_penalty=float(os.environ.get("DOPA_LLM_FREQUENCY_PENALTY", "0.3")),
+            wait_seconds=int(os.environ.get("DOPA_LLM_WAIT_SECONDS", "0")),
         )
+
+    def wait_until_ready(self, interval: float = 10) -> None:
+        """LLM のサーバーがモデルの一覧を返すまで待つ。vLLM はモデルを読み込み終えてから応答し始める。"""
+        if self.wait_seconds <= 0:
+            return
+        started = time.monotonic()
+        while True:
+            try:
+                self.client.with_options(timeout=10, max_retries=0).models.list()
+                _log(f"server ready ({time.monotonic() - started:.0f}s)")
+                return
+            except (APIConnectionError, APIStatusError) as e:
+                if time.monotonic() - started > self.wait_seconds:
+                    raise TimeoutError(f"LLM のサーバーが {self.wait_seconds} 秒たっても応答しない: {e}") from e
+                time.sleep(interval)
 
     def _extra_body(self) -> dict:
         # thinking は出力が数倍に増えるだけなので無効にする。

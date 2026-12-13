@@ -210,6 +210,10 @@ def run_generate(
         all_chunks = api.select("chunks", {"material_id": f"eq.{material_id}"}, order="seq.asc")
         chunks = _select_chunks(all_chunks, limit_chunks, chunk_seqs)
 
+        # クラウドでは、同じタスクの vLLM がモデルを読み込み終わるまで待つ
+        job.progress(0, len(chunks), phase="waiting_gpu")
+        llm.wait_until_ready()
+
         # 1. 知識項目の抽出
         def extract(chunk: Row) -> KnowledgeExtraction:
             return llm.structured(
