@@ -63,22 +63,27 @@ POST_SYSTEM = f"""\
   - surprise: 意外な発見型。直感に反する事実や、よくある誤解から入る
   - question: 問題提起型。「〇〇のとき、どうする？」と考えさせてから答えに向かう
   - tips: 実務 Tips 型。明日の仕事で使える具体的な判断や手順
-  - quiz: クイズ型。quiz に問題・選択肢・正解の添字・解説を入れる。body は問題の前振り
-- 投稿は 2〜3 本。同じ切り口を重ねない。知識項目に合わない切り口は使わない。
-- 読んだ内容を思い出す練習になるので、問いを作れる知識項目なら 1 本はクイズにする。
-  選択肢（choices）には選択肢の中身を書く。「A」「B」のような記号だけにはしない。
+  - quiz: クイズ型。quiz に問題・選択肢・正解の添字・解説を入れる。body は問題の前振りだけを書き、
+    選択肢や答えは body に書かない（選択肢は画面が quiz から表示する）
+- 書く本数と切り口は、依頼で指定する。指定された切り口で、指定された順番に 1 本ずつ書く。
+- クイズの選択肢（choices）には選択肢の中身だけを書く。「A)」「1.」のような番号は付けない（画面が付ける）。
+  「A」「B」のような記号だけの選択肢にもしない。
 - body は 100〜280 字程度。ハッシュタグ、絵文字の多用、「いかがでしたか」のような締めはしない。
+- このタイムラインには返信や引用の機能はない。「リプライで教えて」「コメント欄へ」のような呼びかけはしない。
 - detail は投稿を開いたときの解説。300〜800 字程度で、なぜそうなるのかを具体例で説明する。
   小見出しや箇条書きの記号は使わず、段落は空行で区切る。
 - 原典の文章をなぞらない。具体例・数値・たとえ話も原典のものを使い回さず、自分で新しく作る。
   原典の例を思い出させるだけの言い換えも避ける。
 - 自然な日本語で書く。技術用語以外の英語（de facto など）は混ぜない。
 - 知識項目と原典の抜粋に書かれていないことを、事実のように断定しない。補足するなら「一般には」などと区別する。
-- quiz は style が quiz のときだけ入れる。それ以外の投稿には quiz を入れない。
+- quiz は style が quiz の投稿だけに入れる。それ以外の投稿の quiz は null にする。
 """
 
+STYLE_NAMES = {"surprise": "意外な発見型", "question": "問題提起型", "tips": "実務 Tips 型", "quiz": "クイズ型"}
 
-def post_user(book_title: str, summary: str, topics: list[str], excerpt: str) -> str:
+
+def post_user(book_title: str, summary: str, topics: list[str], excerpt: str, styles: list[str]) -> str:
+    order = "、".join(f"{i}. {STYLE_NAMES[style]}（{style}）" for i, style in enumerate(styles, 1))
     return f"""\
 書名: {book_title}
 知識項目: {summary}
@@ -89,4 +94,5 @@ def post_user(book_title: str, summary: str, topics: list[str], excerpt: str) ->
 {excerpt}
 ---
 
-この知識項目から投稿を書いてください。"""
+この知識項目から、次の切り口で {len(styles)} 本の投稿を、この順番に書いてください。
+{order}"""

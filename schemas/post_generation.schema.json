@@ -19,7 +19,7 @@
       "title": "Post",
       "type": "object",
       "additionalProperties": false,
-      "required": ["style", "body", "detail"],
+      "required": ["style", "body", "detail", "quiz"],
       "properties": {
         "style": {
           "type": "string",
@@ -39,8 +39,8 @@
           "maxLength": 1200
         },
         "quiz": {
-          "description": "style が quiz のときだけ持つ。",
-          "$ref": "#/$defs/Quiz"
+          "description": "style が quiz のときはクイズの中身、それ以外の style では null。省略はできない。",
+          "anyOf": [{ "$ref": "#/$defs/Quiz" }, { "type": "null" }]
         }
       }
     },

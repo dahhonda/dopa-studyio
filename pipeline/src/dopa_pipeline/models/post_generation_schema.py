@@ -41,9 +41,9 @@ class Post(BaseModel):
     """
     投稿を開いたときに表示する詳しい解説。
     """
-    quiz: Quiz | None = None
+    quiz: Quiz | None
     """
-    style が quiz のときだけ持つ。
+    style が quiz のときはクイズの中身、それ以外の style では null。省略はできない。
     """
 
 

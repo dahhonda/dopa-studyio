@@ -15,7 +15,7 @@ from dopa_pipeline.backend import DataApi, Row
 from dopa_pipeline.jobs import Job, now, run_job
 from dopa_pipeline.llm import Llm, LlmOutputError
 from dopa_pipeline.models.knowledge_extraction_schema import KnowledgeExtraction
-from dopa_pipeline.models.post_generation_schema import PostGeneration
+from dopa_pipeline.models.post_generation_schema import Post, PostGeneration
 from dopa_pipeline.parse_step import load_material
 
 CONCURRENCY = int(os.environ.get("DOPA_LLM_CONCURRENCY", "4"))
@@ -51,15 +51,58 @@ def _check_pages(page_start: int, page_end: int) -> Callable[[KnowledgeExtractio
     return validate
 
 
-def _check_quiz(generation: PostGeneration) -> None:
-    # クイズ以外の投稿に quiz が付いてくることがあるが、それは保存時に捨てるので検証では咎めない
-    for post in generation.posts:
-        if post.style != "quiz":
-            continue
-        if post.quiz is None:
-            raise ValueError("style が quiz の投稿には quiz が要る")
-        if post.quiz.answer_index >= len(post.quiz.choices):
-            raise ValueError("answer_index が choices の範囲外")
+ROTATION = ("surprise", "question", "tips")
+# 重要度がこれ以上の知識項目は、投稿を 1 本増やす
+EXTRA_POST_IMPORTANCE = 4
+
+
+def assign_styles(index: int, importance: int) -> list[str]:
+    """知識項目ごとに書く投稿の切り口を決める。
+
+    LLM に選ばせるとクイズを避けたり同じ切り口に偏ったりするので、プログラムで割り当てる。
+    - 1 本目は意外な発見 → 問題提起 → 実務 Tips の順に回す
+    - 2 本目は、知識項目 2 件に 1 件をクイズにする（投稿の約 4 分の 1 がクイズになる）
+    - 重要度が高い知識項目は、もう 1 本別の切り口を足す
+    """
+    first = ROTATION[index % len(ROTATION)]
+    second = "quiz" if index % 2 == 0 else ROTATION[(index + 1) % len(ROTATION)]
+    styles = [first, second]
+    if importance >= EXTRA_POST_IMPORTANCE:
+        styles.append(next(s for s in ROTATION if s not in styles))
+    return styles
+
+
+def _check_styles(styles: list[str]) -> Callable[[PostGeneration], None]:
+    """指定した本数・切り口で書かれているか。"""
+
+    def validate(generation: PostGeneration) -> None:
+        got = [post.style for post in generation.posts]
+        if got != styles:
+            raise ValueError(f"切り口が指定と違う: 指定 {styles}、出力 {got}")
+        for post in generation.posts:
+            if post.style == "quiz" and post.quiz is None:
+                raise ValueError("クイズ型の投稿に quiz がない")
+            if post.quiz is not None and post.quiz.answer_index >= len(post.quiz.choices):
+                raise ValueError("answer_index が choices の範囲外")
+            if post.style == "quiz" and post.quiz is not None:
+                in_body = [c.root for c in post.quiz.choices if CHOICE_LABEL.sub("", c.root) in post.body]
+                if len(in_body) >= 2:
+                    raise ValueError("クイズの本文に選択肢が書かれている（選択肢は画面が quiz から表示する）")
+
+    return validate
+
+
+# 選択肢の先頭に付いた番号（「A)」「Ｂ．」「1.」「(c)」など）。画面が A. B. … を付けるので取り除く
+CHOICE_LABEL = re.compile(r"^\s*[\(（]?(?:[A-Da-dＡ-Ｄａ-ｄ]|[1-4１-４])[\)）\.．:：、]\s*")
+
+
+def saved_quiz(post: Post) -> dict | None:
+    """クイズは、クイズ型の投稿のものだけ保存する（クイズ以外の投稿に付いてきたものは捨てる）。"""
+    if post.style != "quiz" or post.quiz is None:
+        return None
+    quiz = post.quiz.model_dump(mode="json")
+    quiz["choices"] = [CHOICE_LABEL.sub("", choice) for choice in quiz["choices"]]
+    return quiz
 
 
 # 同じ 1〜4 文字が 6 回以上続く（構造化出力で起きる、繰り返しが止まらなくなる暴走）。
@@ -67,6 +110,7 @@ def _check_quiz(generation: PostGeneration) -> None:
 REPETITION = re.compile(r"(\S.{0,3}?)\1{5,}", re.S)
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 MAX_EMOJI = 3
+REPLY_CALL = re.compile(r"リプライ|リプ欄|コメント欄|返信で教え|引用(?:リツイート|RT|ポスト)")
 # 原典とこの文字数以上一致したら丸写しとみなす（空白・改行は除いて比べる）
 COPY_WINDOW = 25
 
@@ -87,15 +131,19 @@ def check_post_text(text: str, source: str) -> None:
         raise ValueError(f"同じ文字列の繰り返し: {m.group(0)[:20]}")
     if len(EMOJI.findall(text)) > MAX_EMOJI:
         raise ValueError("絵文字が多すぎる")
+    if m := REPLY_CALL.search(text):
+        raise ValueError(f"返信を求める呼びかけ（このタイムラインに返信の機能はない）: {m.group(0)}")
     normalized, source_normalized = _normalize(text), _normalize(source)
     for i in range(len(normalized) - COPY_WINDOW + 1):
         if normalized[i : i + COPY_WINDOW] in source_normalized:
             raise ValueError(f"原典の丸写し: {normalized[i : i + COPY_WINDOW]}")
 
 
-def _check_posts(source: str) -> Callable[[PostGeneration], None]:
+def _check_posts(source: str, styles: list[str]) -> Callable[[PostGeneration], None]:
+    check_styles = _check_styles(styles)
+
     def validate(generation: PostGeneration) -> None:
-        _check_quiz(generation)
+        check_styles(generation)
         for post in generation.posts:
             check_post_text(post.body, source)
             check_post_text(post.detail, source)
@@ -115,18 +163,19 @@ def _select_chunks(chunks: list[Row], limit_chunks: int | None, chunk_seqs: list
 
 def _write_posts(llm: Llm, title: str, items: list[tuple[Row, Row]], job: Job, generation_id: str) -> list[Row]:
     """知識項目ごとに投稿を書き、posts の行にする。items は (知識項目の行, 元のチャンク)。"""
+    work = [(item, chunk, assign_styles(i, item["importance"])) for i, (item, chunk) in enumerate(items)]
 
-    def write(pair: tuple[Row, Row]) -> PostGeneration:
-        item, chunk = pair
+    def write(task: tuple[Row, Row, list[str]]) -> PostGeneration:
+        item, chunk, styles = task
         return llm.structured(
             prompts.POST_SYSTEM,
-            prompts.post_user(title, item["summary"], item["topics"], chunk["text"]),
+            prompts.post_user(title, item["summary"], item["topics"], chunk["text"], styles),
             PostGeneration,
-            validate=_check_posts(chunk["text"]),
+            validate=_check_posts(chunk["text"], styles),
         )
 
     post_rows: list[Row] = []
-    for (item, _), generation in _parallel(items, write, job, "writing_posts"):
+    for (item, _, _), generation in _parallel(work, write, job, "writing_posts"):
         for post in generation.posts if generation else []:
             post_rows.append(
                 {
@@ -137,7 +186,7 @@ def _write_posts(llm: Llm, title: str, items: list[tuple[Row, Row]], job: Job, g
                     "style": post.style,
                     "body": clean_text(post.body),
                     "detail": clean_text(post.detail),
-                    "quiz": post.quiz.model_dump(mode="json") if post.style == "quiz" else None,
+                    "quiz": saved_quiz(post),
                     "page_refs": item["page_refs"],
                 }
             )
