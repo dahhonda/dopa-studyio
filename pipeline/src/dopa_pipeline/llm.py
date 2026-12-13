@@ -17,6 +17,26 @@ from pydantic import BaseModel, ValidationError
 T = TypeVar("T", bound=BaseModel)
 
 MAX_ATTEMPTS = 3
+# 生の空白（改行・スペース）がこれだけ続いたら、空白の暴走とみなしてその場で打ち切る。
+# JSON の文字列の中の改行は \n とエスケープされるので、生の空白が続くのは項目の間で暴走したときだけ
+WHITESPACE_RUNAWAY = 200
+
+
+class WhitespaceGuard:
+    """ストリーミングで受け取った出力の末尾に、生の空白がどれだけ続いているかを数える。"""
+
+    def __init__(self, limit: int = WHITESPACE_RUNAWAY):
+        self.limit = limit
+        self.run = 0
+
+    def feed(self, delta: str) -> bool:
+        """delta を足したあとに空白の暴走になっていれば True。"""
+        stripped = delta.rstrip()
+        if stripped:
+            self.run = len(delta) - len(stripped)
+        else:
+            self.run += len(delta)
+        return self.run > self.limit
 
 
 class LlmOutputError(Exception):
@@ -64,24 +84,12 @@ class Llm:
         last_error: Exception | None = None
         for attempt in range(1, MAX_ATTEMPTS + 1):
             started = time.monotonic()
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
-                frequency_penalty=self.frequency_penalty,
-                response_format={
-                    "type": "json_schema",
-                    "json_schema": {"name": output.__name__, "schema": output.model_json_schema(), "strict": True},
-                },
-                extra_body=self._extra_body(),
-            )
-            choice = response.choices[0]
-            content = choice.message.content or ""
-            tokens = response.usage.completion_tokens if response.usage else None
+            content, finish_reason, tokens = self._stream(messages, output)
             elapsed = time.monotonic() - started
             try:
-                if choice.finish_reason == "length":
+                if finish_reason == "whitespace":
+                    raise ValueError(f"空白の暴走（生の空白が {WHITESPACE_RUNAWAY} 文字を超えて続いた）")
+                if finish_reason == "length":
                     raise ValueError(f"出力の上限（{self.max_tokens} トークン）で打ち切られた")
                 parsed = output.model_validate(json.loads(content))
                 if validate is not None:
@@ -91,10 +99,47 @@ class Llm:
             except (json.JSONDecodeError, ValidationError, ValueError) as e:
                 last_error = e
                 _log(f"{output.__name__} retry (attempt {attempt}, {tokens} tokens, {elapsed:.0f}s): {str(e)[:120]}")
-                if choice.finish_reason == "length":
+                if finish_reason == "length":
                     # 暴走したのか、普通に長いだけなのかを後で見分けられるように末尾を残す
                     _log(f"  truncated tail: {content[-160:]!r}")
         raise LlmOutputError(f"{output.__name__} の出力が {MAX_ATTEMPTS} 回とも不正: {last_error}")
+
+    def _stream(self, messages: list[dict], output: type[BaseModel]) -> tuple[str, str | None, int | None]:
+        """出力を少しずつ受け取り、(本文, 終わった理由, 出力トークン数) を返す。
+
+        空白の暴走は、出力の上限まで待たずにその場で打ち切り、終わった理由を "whitespace" にする。
+        """
+        stream = self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+            frequency_penalty=self.frequency_penalty,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": output.__name__, "schema": output.model_json_schema(), "strict": True},
+            },
+            extra_body=self._extra_body(),
+            stream=True,
+            stream_options={"include_usage": True},
+        )
+        parts: list[str] = []
+        finish_reason: str | None = None
+        tokens: int | None = None
+        guard = WhitespaceGuard()
+        with stream:
+            for chunk in stream:
+                if chunk.usage is not None:
+                    tokens = chunk.usage.completion_tokens
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta.content or ""
+                parts.append(delta)
+                if guard.feed(delta):
+                    finish_reason = "whitespace"
+                    break
+                finish_reason = chunk.choices[0].finish_reason or finish_reason
+        return "".join(parts), finish_reason, tokens
 
 
 def _log(message: str) -> None:
