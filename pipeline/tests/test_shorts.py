@@ -1,7 +1,53 @@
+import io
+import wave
+
 import pytest
 
 from dopa_pipeline.models.episode_schema import Episode
 from dopa_pipeline.shorts_step import _check_episode, select_items
+from dopa_pipeline.tts_step import LEAD_IN, LINE_GAP, SCENE_GAP, TAIL, build_audio
+
+RATE = 1000
+
+
+def fake_wav(seconds: float) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"\1\0" * round(seconds * RATE))
+    return out.getvalue()
+
+
+EPISODE = {
+    "title": "テストの動画",
+    "scenes": [
+        {
+            "type": "dialogue",
+            "heading": "見出し1",
+            "lines": [{"speaker": "zundamon", "text": "あ"}, {"speaker": "metan", "text": "いい"}],
+        },
+        {"type": "dialogue", "heading": "見出し2", "lines": [{"speaker": "metan", "text": "ううう"}]},
+    ],
+}
+
+
+def test_build_audio_timeline_follows_real_lengths():
+    # セリフの文字数 = 秒数になる偽の合成
+    audio, timeline, duration = build_audio(EPISODE, lambda text, speaker: fake_wav(len(text)))
+
+    first_end = LEAD_IN + 1
+    second_start = first_end + LINE_GAP
+    third_start = round(second_start + 2 + SCENE_GAP, 3)
+    assert timeline == [
+        {"scene": 0, "line": 0, "start": LEAD_IN, "end": first_end},
+        {"scene": 0, "line": 1, "start": second_start, "end": second_start + 2},
+        {"scene": 1, "line": 0, "start": third_start, "end": round(third_start + 3, 3)},
+    ]
+    assert duration == pytest.approx(third_start + 3 + TAIL)
+    with wave.open(io.BytesIO(audio)) as w:
+        assert w.getnframes() / w.getframerate() == pytest.approx(duration)
 
 
 def test_select_items_keeps_book_order_of_most_important():

@@ -62,7 +62,13 @@ def material_key(material_id: str, name: str) -> str:
     return f"materials/{material_id}/{name}"
 
 
-CONTENT_TYPES = {"pdf": "application/pdf", "png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg"}
+CONTENT_TYPES = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpeg": "image/jpeg",
+    "jpg": "image/jpeg",
+    "wav": "audio/wav",
+}
 
 
 def content_type(ext: str) -> str:

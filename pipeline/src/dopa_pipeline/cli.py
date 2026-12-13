@@ -5,12 +5,14 @@
     uv run dopa generate --material-id <id> [--limit-chunks 3] [--chunk-seqs 9,10]
     uv run dopa generate --material-id <id> --posts-only [--chunk-seqs 9,10]   # 投稿だけ書き直す
     uv run dopa generate --material-id <id> --shorts-only   # ショートの台本だけ書き直す（音声は dopa tts で作り直す）
+    uv run dopa tts --material-id <id>   # ショートの台本を読み上げて音声にする
 
 接続先は環境変数で決める。
     AMPLIFY_BACKEND_URL  Data API（ローカルなら http://localhost:3001）
     AWS_REGION           本番のみ。ap-northeast-1
     DOPA_STORAGE         local:<dir> または s3://<bucket>（既定は local:../data/storage）
     DOPA_LLM_*           LLM の接続先（dopa_pipeline/llm.py を参照）
+    DOPA_VOICEVOX_*      VOICEVOX Engine の接続先（dopa_pipeline/tts_step.py を参照）
 """
 
 import argparse
@@ -26,6 +28,7 @@ from dopa_pipeline.llm import Llm
 from dopa_pipeline.parse_step import run_parse
 from dopa_pipeline.shorts_step import run_regenerate_shorts
 from dopa_pipeline.storage import material_key
+from dopa_pipeline.tts_step import Voicevox, run_tts
 
 
 def register(api: DataApi, storage: storage_module.Storage, pdf: Path, owner_id: str, title: str | None) -> str:
@@ -83,6 +86,9 @@ def main() -> None:
         help="表示中の知識項目はそのままに、ショートの台本だけを書き直す",
     )
 
+    p_tts = sub.add_parser("tts", help="ショートの台本を読み上げて音声にする")
+    p_tts.add_argument("--material-id", required=True)
+
     args = parser.parse_args()
     api = DataApi.from_env()
     storage = storage_module.from_env()
@@ -96,3 +102,5 @@ def main() -> None:
     elif args.command == "generate":
         run = run_regenerate_posts if args.posts_only else run_generate
         run(api, Llm.from_env(), args.material_id, args.limit_chunks, args.chunk_seqs)
+    elif args.command == "tts":
+        run_tts(api, storage, args.material_id, Voicevox.from_env())
