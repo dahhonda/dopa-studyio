@@ -37,10 +37,12 @@ class Llm:
         )
 
     def _extra_body(self) -> dict:
-        # thinking は出力が数倍に増えるだけなので無効にする
+        # thinking は出力が数倍に増えるだけなので無効にする。
+        # Ollama の OpenAI 互換 API は {"think": False} を無視する（推論が message.reasoning に出続け、
+        # 出力の上限まで使い切ることもある）。reasoning_effort: "none" なら止まる
         if self.backend == "vllm":
             return {"chat_template_kwargs": {"enable_thinking": False}}
-        return {"think": False}
+        return {"reasoning_effort": "none"}
 
     def structured(self, system: str, user: str, output: type[T], validate=None) -> T:
         """output のスキーマに沿った JSON を出させて検証する。validate は追加の検証（失敗時は ValueError）。"""
