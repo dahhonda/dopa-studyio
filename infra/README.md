@@ -8,9 +8,9 @@
 | VPC | パブリックサブネットだけ（3 AZ）。NAT なし。S3 はゲートウェイエンドポイント経由 |
 | 解析タスク | Fargate（1 vCPU / 4GB）。`dopa parse` |
 | 生成タスク | ECS Managed Instances（g6.xlarge）。vLLM と `dopa generate` のワーカー。ジョブがなくなると 5 分でインスタンスを止める |
-| Lambda | タスクが起動できなかった・途中で落ちたときに、資料とジョブを失敗にする |
 | 音声タスク | Fargate（4 vCPU / 8GB）。VOICEVOX Engine と `dopa tts` のワーカー。ショートの台本を読み上げる |
 | Step Functions | `materials/{id}/source.pdf` が置かれたら、解析 → 生成 → 音声を順に走らせる。GPU の在庫切れで生成タスクが起動できないときは、約 10 分のあいだ起動し直す |
+| Lambda | タスクが起動できなかった・途中で落ちたときに、資料とジョブを失敗にし、理由を記録する |
 | AWS Budgets | 月 $30 を超えたらメールで通知する（`budgetEmail` を渡したときだけ） |
 
 ## 確認

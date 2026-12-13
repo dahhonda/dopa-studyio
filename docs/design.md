@@ -380,7 +380,7 @@ dopa_studyio/
 | Data API のサイズ制限 | 署名付きリクエストのボディは 1 MiB まで。64 KiB を超えると、混雑時に 503 が返ることがある | チャンク・投稿の書き込みを小分けにし、503 は待ってからリトライする |
 | ~~コールドスタート~~ | ~~Managed Instances では新しいインスタンスのイメージキャッシュが空で、毎回フルで pull する~~ | **実測済み**（2026-12-13）。タスクの投入から生成の開始まで約 8 分半（インスタンスの確保と vLLM のイメージの pull に約 6 分半、vLLM の起動に約 2 分）。重みの S3 からの読み込みは 30 秒足らず |
 | CUDA の互換性 | Managed Instances（Bottlerocket）の GPU ドライバと vLLM イメージの CUDA のバージョン差 | 2026-12-13 時点では、vLLM v0.35.0（CUDA 13 系）が `VLLM_ENABLE_CUDA_COMPATIBILITY=1` 付きで動いた。外して動くかは試していない |
-| 容量不足 | GPU を確保できないとき、タスクは長時間 PROVISIONING のまま止まる | Step Functions のタイムアウトで打ち切る。サブネットを複数 AZ にする |
+| 容量不足 | 2026-12-13 の実測では、在庫のない AZ（ap-northeast-1a）に当たると、別の AZ を探さずに数秒でタスクが失敗した（`TaskFailedToStart`、`InsufficientInstanceCapacity`）。長く PROVISIONING のまま止まる場合もあるとされる | サブネットを 3 つの AZ に置き、起動の失敗は Step Functions で間隔を広げながら 6 回（合計約 10 分）起動し直す。止まったままのときは生成ステップのタイムアウトで打ち切る。それでも失敗したら、停止の理由をジョブのエラーとして資料管理画面に出す |
 | 生成速度 | 実在の書籍 1 冊分の時間は未計測 | サンプル教材では約 3 分（ローカルの Ollama の約 3 倍速い）。実在の書籍で計測する |
 | ホストのメモリ | g6.xlarge のメモリは 16GB でぎりぎり | CPU オフロードは使わない。Run:ai Model Streamer の読み込みバッファを 4GiB に制限する |
 | GPU のクォータ | 新しいアカウントでは、G 系インスタンスのオンデマンドの vCPU 上限が 0 のことがある | デプロイ前に Service Quotas の「Running On-Demand G and VT instances」が 4 以上かを確かめる |

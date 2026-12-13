@@ -268,6 +268,7 @@ export class DopaStack extends Stack {
         payload: sfn.TaskInput.fromObject({
           materialId: "{% $materialId %}",
           status,
+          stage: "{% $stage %}",
           ...(error ? { error } : {}),
         }),
       });
@@ -278,7 +279,8 @@ export class DopaStack extends Stack {
 
     const start = sfn.Pass.jsonata(this, "ReadKey", {
       comment: "materials/{material_id}/source.pdf から資料の id を取り出す",
-      assign: { materialId: "{% $split($states.input.detail.object.key, '/')[1] %}" },
+      // stage は、いま走らせている段階（失敗したときに、どのジョブの失敗かを記録するため）。各タスクが成功したら次の段階にする
+      assign: { materialId: "{% $split($states.input.detail.object.key, '/')[1] %}", stage: "parse" },
     });
 
     const parse = tasks.EcsRunTask.jsonata(this, "Parse", {
@@ -295,6 +297,7 @@ export class DopaStack extends Stack {
         },
       ],
       taskTimeout: sfn.Timeout.duration(Duration.minutes(30)),
+      assign: { stage: "generate" },
     });
 
     const generate = tasks.EcsRunTask.jsonata(this, "Generate", {
@@ -307,6 +310,7 @@ export class DopaStack extends Stack {
       ],
       // GPU の起動（10〜15 分）と生成（1 冊 1 時間弱の見込み）。容量不足で起動しないときもここで打ち切る
       taskTimeout: sfn.Timeout.duration(Duration.hours(3)),
+      assign: { stage: "tts" },
     });
     // GPU の在庫がない AZ に当たると、タスクは起動できずにすぐ失敗する（TaskFailedToStart / InsufficientInstanceCapacity）。
     // 待ってから起動し直すと、別の AZ のサブネットに当たったり、在庫が戻ったりする（合計で約 10 分待つ）。
