@@ -39,10 +39,22 @@ const PHASE_LABEL: Record<string, string> = {
   waiting_gpu: "GPU の起動を待っています",
   extracting: "知識を抜き出しています",
   writing_posts: "投稿を書いています",
+  writing_shorts: "ショートの台本を書いています",
+  waiting_voicevox: "音声合成の準備をしています",
+  synthesizing: "ショートの音声を作っています",
   done: "完了",
 };
 
 const POLL_MS = 5000;
+
+function latestJob(m: Material): Job | undefined {
+  return [...m.jobs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+}
+
+/** 処理中か。資料が「完了」になったあとも、ショートの音声の合成が続くことがある */
+function processing(m: Material): boolean {
+  return (m.status !== "ready" && m.status !== "failed") || latestJob(m)?.status === "running";
+}
 
 export default function MaterialsPage() {
   const [materials, setMaterials] = useState<Material[] | null>(null);
@@ -59,7 +71,7 @@ export default function MaterialsPage() {
       if (error) console.error(error);
       else setMaterials(data as Material[]);
       // 処理中の資料があるあいだだけ、数秒おきに読み直す
-      if ((data as Material[] | null)?.some((m) => m.status !== "ready" && m.status !== "failed")) {
+      if ((data as Material[] | null)?.some(processing)) {
         timer = setTimeout(load, POLL_MS);
       }
     };
@@ -79,7 +91,7 @@ export default function MaterialsPage() {
       {materials?.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">まだ資料がありません。</p>}
       <ul>
         {materials?.map((m) => {
-          const job = [...m.jobs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+          const job = latestJob(m);
           return (
             <li key={m.id} className="flex gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
               <Avatar title={m.title} seed={m.account_avatar_seed} />
