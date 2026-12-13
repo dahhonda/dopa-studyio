@@ -33,3 +33,29 @@ export type Reaction = {
   kind: ReactionKind;
   created_at: string;
 };
+
+export type Speaker = "zundamon" | "metan";
+
+/** schemas/episode.schema.json の Episode に対応する。 */
+export type Episode = {
+  title: string;
+  scenes: { type: "dialogue"; heading: string; lines: { speaker: Speaker; text: string }[] }[];
+};
+
+/** 音声タスクが書く、セリフごとの開始・終了の秒数（エピソードのセリフの並び順）。 */
+export type TimelineEntry = { scene: number; line: number; start: number; end: number };
+
+/** feed_shorts ビューの 1 行。 */
+export type FeedShort = {
+  id: string;
+  material_id: string;
+  episode: Episode;
+  audio_s3_key: string;
+  timeline: TimelineEntry[];
+  duration_seconds: number;
+  created_at: string;
+  importance: number;
+  material_title: string;
+  account_name: string | null;
+  account_avatar_seed: string | null;
+};
