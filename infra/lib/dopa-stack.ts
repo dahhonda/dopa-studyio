@@ -19,6 +19,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** vLLM のイメージ。Docker Hub から直接 pull する（圧縮で約 10GB） */
 const VLLM_IMAGE = "vllm/vllm-openai:v0.35.0";
+/** VOICEVOX Engine（CPU 版）のイメージ */
+const VOICEVOX_IMAGE = "voicevox/voicevox_engine:cpu-0.26.2";
 /** パイプラインから見たモデル名（vLLM の --served-model-name） */
 const SERVED_MODEL_NAME = "gemma-4-26b-a4b";
 
@@ -32,7 +34,7 @@ export interface DopaStackProps extends StackProps {
 }
 
 /**
- * 処理基盤: 資料の置き場所（S3）と、アップロードを受けて解析・生成を走らせるパイプライン。
+ * 処理基盤: 資料の置き場所（S3）と、アップロードを受けて解析・生成・音声合成を走らせるパイプライン。
  * Web・DB・認証は Amplify Gen 3 が持つ（docs/design.md の「全体アーキテクチャ」）。
  */
 export class DopaStack extends Stack {
@@ -211,6 +213,37 @@ export class DopaStack extends Stack {
     bucket.grantRead(generateTask.taskRole, "models/*");
     generateTask.addToTaskRolePolicy(dataApiPolicy);
 
+    // ---- 音声タスク（Fargate） ----
+    // VOICEVOX Engine（CPU 版）とワーカーを 1 つのタスクに並べ、ワーカーは localhost で VOICEVOX を呼ぶ
+
+    const ttsTask = new ecs.FargateTaskDefinition(this, "TtsTask", {
+      cpu: 4096,
+      memoryLimitMiB: 8192,
+      runtimePlatform: {
+        cpuArchitecture: ecs.CpuArchitecture.X86_64,
+        operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
+      },
+    });
+    const voicevox = ttsTask.addContainer("voicevox", {
+      image: ecs.ContainerImage.fromRegistry(VOICEVOX_IMAGE),
+      // ワーカーが終わったらタスクを止めたいので、VOICEVOX は essential にしない
+      essential: false,
+      logging: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: "voicevox" }),
+    });
+    const ttsWorker = ttsTask.addContainer("pipeline", {
+      image: pipelineImage,
+      essential: true,
+      environment: {
+        ...pipelineEnv,
+        DOPA_VOICEVOX_URL: "http://127.0.0.1:50021",
+        DOPA_VOICEVOX_WAIT_SECONDS: "600",
+      },
+      logging: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: "tts" }),
+    });
+    ttsWorker.addContainerDependencies({ container: voicevox, condition: ecs.ContainerDependencyCondition.START });
+    bucket.grantReadWrite(ttsTask.taskRole, "materials/*");
+    ttsTask.addToTaskRolePolicy(dataApiPolicy);
+
     // ---- 状態の書き込み（Lambda） ----
     // タスクが起動できなかった・途中で落ちたときは、パイプライン自身が状態を書けないので、ここで書く
 
@@ -276,6 +309,20 @@ export class DopaStack extends Stack {
       taskTimeout: sfn.Timeout.duration(Duration.hours(3)),
     });
 
+    // 投稿はもう表示されているので、音声で失敗しても MarkFailed は資料を ready に戻す
+    const tts = tasks.EcsRunTask.jsonata(this, "Tts", {
+      integrationPattern: sfn.IntegrationPattern.RUN_JOB,
+      cluster,
+      taskDefinition: ttsTask,
+      launchTarget: new tasks.EcsFargateLaunchTarget({ platformVersion: ecs.FargatePlatformVersion.LATEST }),
+      subnets: { subnetType: ec2.SubnetType.PUBLIC },
+      assignPublicIp: true,
+      containerOverrides: [
+        { containerDefinition: ttsWorker, command: ["dopa", "tts", "--material-id", "{% $materialId %}"] },
+      ],
+      taskTimeout: sfn.Timeout.duration(Duration.hours(1)),
+    });
+
     // runTask.sync はコンテナが異常終了してもタスクが止まれば成功扱いになるので、終了コードを見る
     const exitedOk = (id: string, container: string, next: sfn.IChainable) =>
       sfn.Choice.jsonata(this, id)
@@ -288,13 +335,21 @@ export class DopaStack extends Stack {
     const generating = setStatus("MarkGenerating", "generating");
     const done = new sfn.Succeed(this, "Done");
 
-    for (const task of [parse, generate, generating]) {
+    for (const task of [parse, generate, generating, tts]) {
       task.addCatch(markFailed, { errors: ["States.ALL"] });
     }
 
     const definition = start
       .next(parse)
-      .next(exitedOk("ParseSucceeded?", "pipeline", generating.next(generate).next(exitedOk("GenerateSucceeded?", "pipeline", done))));
+      .next(
+        exitedOk(
+          "ParseSucceeded?",
+          "pipeline",
+          generating
+            .next(generate)
+            .next(exitedOk("GenerateSucceeded?", "pipeline", tts.next(exitedOk("TtsSucceeded?", "pipeline", done)))),
+        ),
+      );
 
     const stateMachine = new sfn.StateMachine(this, "Pipeline", {
       queryLanguage: sfn.QueryLanguage.JSONATA,
