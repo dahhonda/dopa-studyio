@@ -1,0 +1,7 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "backendUrl": "https://dopa-studyio.backend.amplify.app",
+    "modelName": "gemma-4-26B-A4B-it-AWQ-4bit"
+  }
+}
