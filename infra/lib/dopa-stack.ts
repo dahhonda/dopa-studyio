@@ -308,6 +308,15 @@ export class DopaStack extends Stack {
       // GPU の起動（10〜15 分）と生成（1 冊 1 時間弱の見込み）。容量不足で起動しないときもここで打ち切る
       taskTimeout: sfn.Timeout.duration(Duration.hours(3)),
     });
+    // GPU の在庫がない AZ に当たると、タスクは起動できずにすぐ失敗する（TaskFailedToStart / InsufficientInstanceCapacity）。
+    // 待ってから起動し直すと、別の AZ のサブネットに当たったり、在庫が戻ったりする（合計で約 10 分待つ）。
+    // コンテナが動いたあとの失敗は終了コードの Choice で扱うので、ここに来るのは起動の失敗だけ
+    generate.addRetry({
+      errors: ["States.TaskFailed"],
+      interval: Duration.seconds(30),
+      maxAttempts: 6,
+      backoffRate: 1.5,
+    });
 
     // 投稿はもう表示されているので、音声で失敗しても MarkFailed は資料を ready に戻す
     const tts = tasks.EcsRunTask.jsonata(this, "Tts", {
