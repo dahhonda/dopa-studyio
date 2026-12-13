@@ -250,8 +250,9 @@ def run_generate(
         short_rows = write_shorts(llm, title, items, job, generation_id)
         api.insert("shorts", short_rows)
 
-        # 4. 表示する世代を切り替えて、古い世代を消す（知識項目を消すと投稿とショートも消える）
-        api.update("materials", by_id, {"current_generation_id": generation_id, "status": "ready", "updated_at": now()})
+        # 4. 表示する世代を切り替えて、古い世代を消す（知識項目を消すと投稿とショートも消える）。
+        # 投稿はここからタイムラインに出るが、資料を「完了」にするのは音声タスク（tts_step）が終わってから
+        api.update("materials", by_id, {"current_generation_id": generation_id, "updated_at": now()})
         api.delete("knowledge_items", {"material_id": f"eq.{material_id}", "generation_id": f"neq.{generation_id}"})
         job.progress(len(items), phase="done")
         print(f"知識項目 {len(items)} 件、投稿 {len(post_rows)} 件、ショートの台本 {len(short_rows)} 本")

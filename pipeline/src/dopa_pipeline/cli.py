@@ -5,7 +5,7 @@
     uv run dopa generate --material-id <id> [--limit-chunks 3] [--chunk-seqs 9,10]
     uv run dopa generate --material-id <id> --posts-only [--chunk-seqs 9,10]   # 投稿だけ書き直す
     uv run dopa generate --material-id <id> --shorts-only   # ショートの台本だけ書き直す（音声は dopa tts で作り直す）
-    uv run dopa tts --material-id <id>   # ショートの台本を読み上げて音声にする
+    uv run dopa tts --material-id <id>   # ショートの台本を読み上げて音声にする（終わったら資料を「完了」にする）
 
 接続先は環境変数で決める。
     AMPLIFY_BACKEND_URL  Data API（ローカルなら http://localhost:3001）
