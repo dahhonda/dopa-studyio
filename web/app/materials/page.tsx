@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { UploadButton } from "@/components/UploadButton";
 import { backend } from "@/lib/backend";
 
 type Job = {
@@ -45,6 +46,8 @@ const POLL_MS = 5000;
 
 export default function MaterialsPage() {
   const [materials, setMaterials] = useState<Material[] | null>(null);
+  // アップロードしたら読み直す
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -62,11 +65,16 @@ export default function MaterialsPage() {
     };
     void load();
     return () => clearTimeout(timer);
-  }, []);
+  }, [reloadKey]);
 
   return (
     <>
-      <h1 className="border-b border-zinc-200 px-4 py-3 font-bold dark:border-zinc-800">資料</h1>
+      <header className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <h1 className="py-1 font-bold">資料</h1>
+        <div className="text-right">
+          <UploadButton onUploaded={() => setReloadKey((k) => k + 1)} />
+        </div>
+      </header>
       {materials === null && <p className="p-8 text-center text-sm text-zinc-500">読み込んでいます…</p>}
       {materials?.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">まだ資料がありません。</p>}
       <ul>
