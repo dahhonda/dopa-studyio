@@ -111,7 +111,8 @@ REPETITION = re.compile(r"(\S.{0,3}?)\1{5,}", re.S)
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 MAX_EMOJI = 3
 REPLY_CALL = re.compile(r"リプライ|リプ欄|コメント欄|返信で教え|引用(?:リツイート|RT|ポスト)")
-# 原典とこの文字数以上一致したら丸写しとみなす（空白・改行は除いて比べる）
+# 原典とこの文字数以上一致したら丸写しとみなす。空白・改行と英数字・記号（ASCII）は除いて、日本語の文章だけで比べる。
+# 技術用語（coordinated omission など）やコード（SELECT ...）をそのまま使うのは丸写しではないため
 COPY_WINDOW = 25
 
 
@@ -122,7 +123,7 @@ def clean_text(text: str) -> str:
 
 
 def _normalize(text: str) -> str:
-    return re.sub(r"\s+", "", text)
+    return re.sub(r"[\x00-\x7f\s]+", "", text)
 
 
 def check_post_text(text: str, source: str) -> None:

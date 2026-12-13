@@ -94,3 +94,9 @@ def test_quiz_body_must_not_list_the_choices():
     post = _post("quiz", {**QUIZ, "choices": ["A) 甲を選ぶ", "B) 乙を選ぶ"]}).model_copy(update={"body": body})
     with pytest.raises(ValueError, match="本文に選択肢"):
         _check_styles(["quiz"])(_generation(post))
+
+
+def test_technical_terms_and_code_are_not_copies():
+    source = "〔p.4〕\nこれを coordinated omission（協調的な欠落）と呼ぶ。\nSELECT * FROM authors WHERE id = ?;"
+    check_post_text("負荷試験で起きる coordinated omission（協調的な欠落）に注意しよう。", source)
+    check_post_text("まとめて取るなら SELECT * FROM authors WHERE id IN (...) を使う。", source)
