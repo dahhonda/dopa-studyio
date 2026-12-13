@@ -10,6 +10,7 @@
 | 生成タスク | ECS Managed Instances（g6.xlarge）。vLLM と `dopa generate` のワーカー。ジョブがなくなると 5 分でインスタンスを止める |
 | Step Functions | `materials/{id}/source.pdf` が置かれたら、解析 → 生成を順に走らせる |
 | Lambda | タスクが起動できなかった・途中で落ちたときに、資料とジョブを失敗にする |
+| 音声タスク | Fargate（4 vCPU / 8GB）。VOICEVOX Engine と `dopa tts` のワーカー。ショートの台本を読み上げる |
 | AWS Budgets | 月 $30 を超えたらメールで通知する（`budgetEmail` を渡したときだけ） |
 
 ## 確認
@@ -62,5 +63,5 @@ npx cdk synth --quiet      # テンプレートの生成
 ## 動作の確認
 
 - 資料管理画面から PDF を追加すると、Step Functions の実行が始まる。
-- ログは CloudWatch Logs の `LogGroupName`（出力に出る）にある。ストリームの接頭辞は `parse/`・`vllm/`・`generate/`。
+- ログは CloudWatch Logs の `LogGroupName`（出力に出る）にある。ストリームの接頭辞は `parse/`・`vllm/`・`generate/`・`voicevox/`・`tts/`。
 - 生成タスクでは、GPU インスタンスの起動・イメージの pull・重みの読み込みに 10〜15 分かかる見込み。
