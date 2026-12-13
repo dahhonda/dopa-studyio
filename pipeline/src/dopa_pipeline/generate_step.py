@@ -1,4 +1,4 @@
-"""生成ステップ: チャンクから知識項目を抜き出し、知識項目から投稿を書く（本番では GPU タスクで動く）。
+"""生成ステップ: チャンクから知識項目を抜き出し、知識項目から投稿とショートの台本を書く（本番では GPU タスクで動く）。
 
 新しい世代（generation_id）として書き込み、すべて終わってから資料の表示世代を切り替えて古い世代を消す。
 途中で失敗しても、それまで表示していた投稿は残る。
@@ -243,11 +243,18 @@ def run_generate(
         post_rows = _write_posts(llm, title, items, job, generation_id)
         api.insert("posts", post_rows)
 
-        # 3. 表示する世代を切り替えて、古い世代を消す（知識項目を消すと投稿も消える）
+        # 3. ショートの台本（音声は次の音声タスクで合成する）。
+        # shorts_step はこのモジュールの部品を使うので、循環しないようにここで読み込む
+        from dopa_pipeline.shorts_step import write_shorts
+
+        short_rows = write_shorts(llm, title, items, job, generation_id)
+        api.insert("shorts", short_rows)
+
+        # 4. 表示する世代を切り替えて、古い世代を消す（知識項目を消すと投稿とショートも消える）
         api.update("materials", by_id, {"current_generation_id": generation_id, "status": "ready", "updated_at": now()})
         api.delete("knowledge_items", {"material_id": f"eq.{material_id}", "generation_id": f"neq.{generation_id}"})
         job.progress(len(items), phase="done")
-        print(f"知識項目 {len(items)} 件、投稿 {len(post_rows)} 件")
+        print(f"知識項目 {len(items)} 件、投稿 {len(post_rows)} 件、ショートの台本 {len(short_rows)} 本")
     return generation_id
 
 

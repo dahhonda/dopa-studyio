@@ -4,6 +4,7 @@
     uv run dopa parse --material-id <id>
     uv run dopa generate --material-id <id> [--limit-chunks 3] [--chunk-seqs 9,10]
     uv run dopa generate --material-id <id> --posts-only [--chunk-seqs 9,10]   # 投稿だけ書き直す
+    uv run dopa generate --material-id <id> --shorts-only   # ショートの台本だけ書き直す（音声は dopa tts で作り直す）
 
 接続先は環境変数で決める。
     AMPLIFY_BACKEND_URL  Data API（ローカルなら http://localhost:3001）
@@ -23,6 +24,7 @@ from dopa_pipeline.backend import DataApi
 from dopa_pipeline.generate_step import run_generate, run_regenerate_posts
 from dopa_pipeline.llm import Llm
 from dopa_pipeline.parse_step import run_parse
+from dopa_pipeline.shorts_step import run_regenerate_shorts
 from dopa_pipeline.storage import material_key
 
 
@@ -75,6 +77,11 @@ def main() -> None:
         action="store_true",
         help="表示中の知識項目はそのままに、投稿だけを書き直す（プロンプトの調整用）",
     )
+    p_generate.add_argument(
+        "--shorts-only",
+        action="store_true",
+        help="表示中の知識項目はそのままに、ショートの台本だけを書き直す",
+    )
 
     args = parser.parse_args()
     api = DataApi.from_env()
@@ -84,6 +91,8 @@ def main() -> None:
         print(register(api, storage, args.pdf, args.owner_id, args.title))
     elif args.command == "parse":
         run_parse(api, storage, args.material_id)
+    elif args.command == "generate" and args.shorts_only:
+        run_regenerate_shorts(api, Llm.from_env(), args.material_id)
     elif args.command == "generate":
         run = run_regenerate_posts if args.posts_only else run_generate
         run(api, Llm.from_env(), args.material_id, args.limit_chunks, args.chunk_seqs)
