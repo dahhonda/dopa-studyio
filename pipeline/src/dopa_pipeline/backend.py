@@ -22,6 +22,11 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # 署名付きリクエストのボディは 1 MiB まで。64 KiB を超えると混雑時に 503 が返ることがあるので小さく分ける
 MAX_BODY_BYTES = 60 * 1024
 MAX_RETRIES = 5
+# 一時的な失敗として、待ってから作り直す状態コード
+RETRY_STATUSES = {429, 502, 503, 504}
+# 送り直しても結果が変わらないメソッド。POST は、届いたのに応答だけ失われたときに行が重複しうるので、
+# 確実に受け付けられていない 503 でだけ作り直す
+IDEMPOTENT_METHODS = {"GET", "PATCH", "DELETE"}
 
 Row = dict[str, Any]
 
@@ -95,12 +100,21 @@ class DataApi:
         headers = {"Content-Type": "application/json"}
         if prefer:
             headers["Prefer"] = prefer
+        retry_statuses = RETRY_STATUSES if method in IDEMPOTENT_METHODS else {503}
         for attempt in range(MAX_RETRIES):
+            last = attempt == MAX_RETRIES - 1
             aws_request = AWSRequest(method=method, url=url, data=data, headers=headers)
             SigV4Auth(self.credentials.get_frozen_credentials(), SIGNING_SERVICE, self.region).add_auth(aws_request)
-            response = self.client.request(method, url, content=data or None, headers=dict(aws_request.headers.items()))
-            if response.status_code != 503 or attempt == MAX_RETRIES - 1:
-                break
+            try:
+                response = self.client.request(
+                    method, url, content=data or None, headers=dict(aws_request.headers.items())
+                )
+            except httpx.TransportError:
+                if last or method not in IDEMPOTENT_METHODS:
+                    raise
+            else:
+                if response.status_code not in retry_statuses or last:
+                    break
             time.sleep(2**attempt)
         if response.is_error:
             raise DataApiError(response)
