@@ -91,9 +91,10 @@ def _check_styles(styles: list[str]) -> Callable[[PostGeneration], None]:
         for post in generation.posts:
             if post.style == "quiz" and post.quiz is None:
                 raise ValueError("クイズ型の投稿に quiz がない")
-            if post.quiz is not None and post.quiz.answer_index >= len(post.quiz.choices):
-                raise ValueError("answer_index が choices の範囲外")
+            # クイズ以外の投稿に付いてきた quiz は保存しない（saved_quiz）ので、検証もしない
             if post.style == "quiz" and post.quiz is not None:
+                if post.quiz.answer_index >= len(post.quiz.choices):
+                    raise ValueError("answer_index が choices の範囲外")
                 # 「A) 甲 B) 乙」のように、番号付きで並べたものだけを数える（本文が短い用語に触れるのは問題にしない）
                 labeled = [LABEL + re.escape(CHOICE_LABEL.sub("", c.root)) for c in post.quiz.choices]
                 if sum(bool(re.search(pattern, post.body)) for pattern in labeled) >= 2:

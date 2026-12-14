@@ -78,6 +78,7 @@ def test_styles_must_match_the_request():
 def test_quiz_on_non_quiz_post_is_dropped():
     assert saved_quiz(_post("tips", QUIZ)) is None
     assert saved_quiz(_post("quiz", QUIZ))["answer_index"] == 1
+    _check_styles(["tips"])(_generation(_post("tips", {**QUIZ, "answer_index": 3})))
 
 
 def test_reply_calls_are_rejected():
