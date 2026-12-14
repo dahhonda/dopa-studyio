@@ -1,0 +1,139 @@
+<mxfile host="drawio">
+  <diagram id="step-functions-flow" name="Step Functions のフロー">
+    <mxGraphModel dx="980" dy="390" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="390" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- 1 段目（左から右）: 解析まで -->
+        <mxCell id="A" value="S3&lt;br&gt;Object Created" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="20" y="48" width="100" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="R" value="ReadKey（Pass）&lt;br&gt;資料の id を取り出す" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="145" y="48" width="140" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="P" value="解析タスク&lt;br&gt;Fargate&lt;br&gt;タイムアウト 30 分" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="310" y="40" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="P0" value="終了コード&lt;br&gt;= 0 ?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="455" y="35" width="110" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="MG" value="MarkGenerating（Lambda）&lt;br&gt;状態: 生成中" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="610" y="48" width="180" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- 2 段目（右から左）: 生成と音声 -->
+        <mxCell id="G" value="生成タスク&lt;br&gt;ECS MI / GPU&lt;br&gt;タイムアウト 3 時間" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="630" y="300" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="G0" value="終了コード&lt;br&gt;= 0 ?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="455" y="295" width="110" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="T" value="音声タスク&lt;br&gt;Fargate + VOICEVOX&lt;br&gt;タイムアウト 1 時間" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="305" y="300" width="130" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="T0" value="終了コード&lt;br&gt;= 0 ?" style="rhombus;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="165" y="295" width="110" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="DONE" value="完了（Succeed）" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="15" y="308" width="105" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="RETRY" value="&lt;b&gt;Retry&lt;/b&gt;（起動できないとき）&lt;br&gt;30 秒から、最大 6 回" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="815" y="310" width="150" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- 2 段のあいだ: 失敗 -->
+        <mxCell id="MF" value="MarkFailed（Lambda）&lt;br&gt;状態: 失敗" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="305" y="178" width="130" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="FAIL" value="失敗（Fail）" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="15" y="178" width="105" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- 本線 -->
+        <mxCell id="eAR" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="A" target="R">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eRP" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="R" target="P">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ePP0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="P" target="P0">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eP0MG" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;" edge="1" parent="1" source="P0" target="MG">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eMGG" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="MG" target="G">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eGG0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="G" target="G0">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eG0T" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="G0" target="T">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eTT0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="T" target="T0">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eT0DONE" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="T0" target="DONE">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eRetry" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.25;entryX=1;entryY=0.75;" edge="1" parent="1" source="G" target="G">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="805" y="315" />
+              <mxPoint x="805" y="345" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 失敗への矢印（No: 終了コードが 0 以外、Catch: 起動できない・落ちた・時間切れ） -->
+        <mxCell id="eP0MF" value="No" style="dashed=1;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=1;entryX=1;entryY=0.25;" edge="1" parent="1" source="P0" target="MF">
+          <mxGeometry x="-0.6" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="510" y="189" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eMGMF" value="Catch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.2222;exitY=1;entryX=1;entryY=0.25;" edge="1" parent="1" source="MG" target="MF">
+          <mxGeometry x="-0.7" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="650" y="189" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ePMF" value="Catch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="P" target="MF">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eGMF" value="Catch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.1429;exitY=0;entryX=1;entryY=0.75;" edge="1" parent="1" source="G" target="MF">
+          <mxGeometry x="-0.7" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="650" y="211" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eG0MF" value="No" style="dashed=1;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=0;entryX=1;entryY=0.75;" edge="1" parent="1" source="G0" target="MF">
+          <mxGeometry x="-0.6" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="510" y="211" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eTMF" value="Catch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="T" target="MF">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eT0MF" value="No" style="dashed=1;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=0;entryX=0.2;entryY=1;" edge="1" parent="1" source="T0" target="MF">
+          <mxGeometry x="-0.5" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="220" y="260" />
+              <mxPoint x="331" y="260" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eMFFAIL" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="MF" target="FAIL">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

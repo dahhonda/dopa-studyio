@@ -217,20 +217,29 @@ Web（TypeScript）とパイプライン（Python）の間でやり取りする 
 
 ```mermaid
 flowchart LR
-  A["S3 Object Created"] --> B["状態: parse 開始"]
-  B --> C["解析タスク<br/>Fargate"]
-  C --> D["状態: generate 開始"]
-  D --> E["生成タスク<br/>ECS MI / GPU<br/>タイムアウト 3 時間"]
-  E --> G["音声タスク<br/>Fargate + VOICEVOX"]
-  G --> H["完了"]
-  C & E & G -. "失敗" .-> X["状態: 失敗"]
+  A(["S3 Object Created"]) --> R["ReadKey（Pass）<br/>資料の id を取り出す"]
+  R --> P["解析タスク<br/>Fargate<br/>タイムアウト 30 分"]
+  P --> P0{"終了コード<br/>= 0 ?"}
+  P0 -- "Yes" --> MG["MarkGenerating（Lambda）<br/>状態: 生成中"]
+  MG --> G["生成タスク<br/>ECS MI / GPU<br/>タイムアウト 3 時間"]
+  G -- "Retry（起動できないとき<br/>30 秒から最大 6 回）" --> G
+  G --> G0{"終了コード<br/>= 0 ?"}
+  G0 -- "Yes" --> T["音声タスク<br/>Fargate + VOICEVOX<br/>タイムアウト 1 時間"]
+  T --> T0{"終了コード<br/>= 0 ?"}
+  T0 -- "Yes" --> DONE(["完了（Succeed）"])
+  P0 & G0 & T0 -- "No" --> MF["MarkFailed（Lambda）<br/>状態: 失敗"]
+  P & MG & G & T -. "Catch" .-> MF
+  MF --> FAIL(["失敗（Fail）"])
 ```
 
+draw.io 版は [step-functions-flow.drawio](step-functions-flow.drawio)。
+
 - 各タスクは `ecs:runTask.sync` で起動する。生成タスクは `LaunchType` ではなく `CapacityProviderStrategy` で Managed Instances のキャパシティプロバイダーを指定する。
-- 状態の書き込みは、基本的にタスク自身が行う（開始・進捗（n/m 件）・完了・タスク内で起きた失敗）。Lambda が書くのは、タスク自身には書けないものだけ。
+- 状態の書き込みは、基本的にタスク自身が行う（開始・進捗（n/m 件）・完了・タスク内で起きた失敗）。資料を「解析中」にするのも解析タスク自身。Lambda が書くのは、タスク自身には書けないものだけ。
   - 生成タスクを起動する前に、資料を「生成中」にする（GPU の起動を待つあいだも「解析中」のままにしないため）。
   - タスクが起動できなかった・途中で落ちた・時間切れで止められたときに、資料を「失敗」に、実行中のまま残ったジョブを失敗にする。前の世代の投稿が表示されている資料は「完了」に戻す。
 - `runTask.sync` は、コンテナが異常終了してもタスクが止まれば成功扱いになる。終了コードを Choice で確かめる。
+- GPU の在庫切れで生成タスクが起動できないときは、Retry で起動し直す（14 章の「容量不足」）。
 - 解析を GPU から切り離しているので、壊れた PDF のときは GPU の起動（10〜15 分）を待たずにすぐ失敗がわかる。
 
 ### 7.2 解析タスク（Fargate / CPU）
