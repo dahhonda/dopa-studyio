@@ -105,6 +105,14 @@ if [[ "$users" == 0 ]]; then
   "$ROOT/mise-tasks/user"
 fi
 
+# ---- 立ち絵 ----
+
+if [[ -z "$(aws s3 ls "s3://$BUCKET/assets/characters/" 2>/dev/null)" ]]; then
+  step "動画のキャラクターの立ち絵を入れる"
+  "$ROOT/mise-tasks/characters" ||
+    info "立ち絵は入れませんでした（動画では名前入りの丸で表示します）。あとから mise run characters で入れられます。"
+fi
+
 # ---- 完了 ----
 
 URL="$(cd "$WEB" && aws amplifygen3 env get --env production --query Url --output text)"

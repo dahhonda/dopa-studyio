@@ -331,7 +331,7 @@ draw.io 版は [step-functions-flow.drawio](step-functions-flow.drawio)。
 | 構成 | キャラクター 2 人の掛け合い。立ち絵（静止画）と字幕 |
 | 元ネタ | 1 つの知識項目から 1 本。1 冊あたり重要度上位 30 本程度 |
 | キャラクター | ずんだもん、四国めたん。VOICEVOX のクレジットを表示する |
-| 立ち絵 | リポジトリに含めない。S3 の `assets/characters/zundamon.png`・`metan.png`（拡張子は問わない）に利用者が自分で配置する。置いていなければ、名前入りの丸を代わりに出す。ローカル開発では `data/storage/assets/characters/` に PNG で置く |
+| 立ち絵 | 作者の利用規約があるので、リポジトリに含めない。`mise run characters`（`scripts/make_characters.py`）が、利用規約への同意を確かめてから配布サイトの素材（PSD）をダウンロードし、表情を選んで PNG にし、S3 の `assets/characters/zundamon.png`・`metan.png` と、ローカル開発用の `data/storage/assets/characters/` に置く。ずんだもんは、めたんと向かい合うように左右反転する。置いていなければ、名前入りの丸を代わりに出す |
 | 再生 | MP4 は作らない。ブラウザ上で Remotion Player がエピソード JSON と音声（WAV）を読み込んで描画する。音声と立ち絵は、サーバールートが発行する署名付き URL で読む |
 | 画面 | 縦スワイプ（CSS の scroll snap）。見ている動画とその前後だけ Player を描き、見ている動画を自動で再生する（最初の 1 本はブラウザの制限でタップが要る） |
 

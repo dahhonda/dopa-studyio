@@ -1,5 +1,5 @@
 # 開発とデプロイのタスク。`mise tasks` で一覧、`mise run <タスク>` で実行する。
-# 長いタスクは mise-tasks/ にある（deploy・destroy・init・user）。
+# 長いタスクは mise-tasks/ にある（deploy・destroy・init・user・characters）。
 # AWS CLI v2（最新版）と Docker は mise では入れないので、別に入れておく。
 
 [tools]
@@ -26,5 +26,5 @@ run = [
   "cd web && npx tsc --noEmit && npm run lint",
   # cdk.json はデプロイ先ごとに作るものなので、ここでは使わずに合成だけ試す
   "cd infra && npm run build && npx cdk synth --quiet --app 'npx tsx bin/app.ts' -c backendUrl=https://example.backend.amplify.app -c modelName=check >/dev/null",
-  "cd pipeline && uv run ruff check && uv run ruff format --check && uv run pytest -q",
+  "cd pipeline && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts && uv run pytest -q",
 ]
