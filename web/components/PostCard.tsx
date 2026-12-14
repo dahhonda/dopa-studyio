@@ -114,13 +114,14 @@ function ReactionButton({
   );
 }
 
-/** 画面に半分以上出ていた時間を測り、見えなくなったときに表示ログ（post_impressions）に書く。 */
+/** 画面に半分以上出ていた時間を測り、見えなくなったとき（画面から外れた・タブやアプリを離れた）に表示ログ（post_impressions）に書く。 */
 function useImpression(postId: string) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     let shownAt: number | null = null;
+    let intersecting = false;
     const flush = () => {
       if (shownAt === null) return;
       const dwell = Date.now() - shownAt;
@@ -131,14 +132,22 @@ function useImpression(postId: string) {
     };
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) shownAt ??= Date.now();
+        intersecting = entry.isIntersecting;
+        if (intersecting && document.visibilityState === "visible") shownAt ??= Date.now();
         else flush();
       },
       { threshold: 0.5 },
     );
+    // タブやアプリを離れても IntersectionObserver は知らせてこないので、離れたら書き、戻ったら測り直す
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+      else if (intersecting) shownAt ??= Date.now();
+    };
     observer.observe(el);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       flush();
     };
   }, [postId]);
