@@ -71,7 +71,7 @@ export default function VideosPage() {
   }
 
   return (
-    <div ref={container} className="h-[calc(100dvh-4.5rem)] snap-y snap-mandatory overflow-y-scroll bg-black">
+    <div ref={container} className="h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] snap-y snap-mandatory overflow-y-scroll bg-black">
       {shorts.map((short, i) => (
         <section key={short.id} data-index={i} className="flex h-full snap-start snap-always items-center justify-center">
           {/* 見ている動画とその前後だけを描く（ほかは見出しだけ） */}
