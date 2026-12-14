@@ -9,24 +9,12 @@ import type { FeedPost, Reaction } from "./types";
  * 4. 数日前にいいねした投稿を、復習枠として約 10% 混ぜる
  */
 
-export const REVIEW_EVERY = 10;
-export const REVIEW_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
+const REVIEW_EVERY = 10;
+const REVIEW_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 
 const REACTION_WEIGHT = { like: 1, bookmark: 1, not_interested: -2 } as const;
 
 type Random = () => number;
-
-/** テストで再現できるように、種から作る乱数。 */
-export function seededRandom(seed: number): Random {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function preferenceScores(posts: Map<string, FeedPost>, reactions: Reaction[]) {
   const material = new Map<string, number>();
@@ -50,7 +38,7 @@ function weightedShuffle(posts: FeedPost[], weight: (p: FeedPost) => number, ran
 }
 
 /** 同じ資料の投稿が続かないように並べ替える（順番はなるべく保つ）。 */
-export function interleaveByMaterial(posts: FeedPost[]): FeedPost[] {
+function interleaveByMaterial(posts: FeedPost[]): FeedPost[] {
   const rest = [...posts];
   const result: FeedPost[] = [];
   while (rest.length > 0) {
