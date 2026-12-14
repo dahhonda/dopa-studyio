@@ -6,7 +6,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from dopa_pipeline.parse import ScannedPdfError, _page_text, parse_pdf
+from dopa_pipeline.parse import ScannedPdfError, _anchors_from_toc, _page_text, parse_pdf
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "samples/web-api-performance/book.md"
@@ -86,3 +86,16 @@ def test_only_page_edges_are_checked_for_page_numbers():
     lines = _page_text(page, 0, page.rect.height).splitlines()
     assert "404" in lines
     assert "12" not in lines
+
+
+def test_heading_position_follows_the_bookmark_destination():
+    # 見出しより上の本文に同じ語があっても、しおりの行き先の位置にある見出しを使う
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "In summary, caching helps a lot.", fontsize=11)
+    page.insert_text((72, 400), "Summary", fontsize=18)
+    dest = {"kind": pymupdf.LINK_GOTO, "page": 0, "to": pymupdf.Point(72, 385)}
+    doc.set_toc([[1, "Intro", 1], [1, "Summary", 1, dest]])
+    anchors = _anchors_from_toc(pymupdf.open("pdf", doc.tobytes()))
+    assert [a.path for a in anchors] == [["Intro"], ["Summary"]]
+    assert anchors[1].y > 300

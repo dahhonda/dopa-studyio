@@ -24,6 +24,8 @@ FIGURE_LABEL_MARGIN = 16
 # キャプションを探す範囲（図の上下、pt）
 CAPTION_SEARCH_DISTANCE = 48
 PREVIEW_DPI = 144
+# しおりの行き先の位置から、見出しの文字がどれだけ上にはみ出しうるか（pt）
+TOC_DEST_TOLERANCE = 16
 
 CAPTION_PATTERN = re.compile(r"^\s*(図|表|Figure|Fig\.|Table)\s*[0-9０-９]", re.IGNORECASE)
 PAGE_NUMBER_LINE = re.compile(r"^\s*[0-9０-９ivxlcdmIVXLCDM]+\s*$")
@@ -105,13 +107,20 @@ def _page_text(page: pymupdf.Page, y0: float, y1: float) -> str:
 def _anchors_from_toc(doc: pymupdf.Document) -> list[_Anchor]:
     anchors: list[_Anchor] = []
     stack: list[str] = []
-    for level, title, page_number in doc.get_toc(simple=True):
+    for level, title, page_number, dest in doc.get_toc(simple=False):
         stack = [*stack[: level - 1], title]
         if page_number < 1:
             continue
         page = doc[page_number - 1]
         hits = page.search_for(title)
-        y = hits[0].y0 if hits else 0.0
+        to = dest.get("to") if dest.get("kind") == pymupdf.LINK_GOTO else None
+        if to is not None and to.y > 0:
+            # しおりが位置を持っていれば、その位置より下で最初に見つかったものを見出しとする
+            # （見出しより上の本文に同じ語があっても間違えない）
+            below = [hit for hit in hits if hit.y0 >= to.y - TOC_DEST_TOLERANCE]
+            y = min(hit.y0 for hit in below) if below else to.y
+        else:
+            y = hits[0].y0 if hits else 0.0
         anchors.append(_Anchor(list(stack), page_number - 1, y))
     anchors.sort(key=lambda a: (a.page, a.y))
     return anchors
