@@ -5,6 +5,7 @@ import { PostCard } from "@/components/PostCard";
 import { StatusMessage } from "@/components/StatusMessage";
 import { backend } from "@/lib/backend";
 import { rankFeed } from "@/lib/feed";
+import { readAll } from "@/lib/read-all";
 import type { FeedPost, Reaction, ReactionKind } from "@/lib/types";
 
 const PAGE_SIZE = 20;
@@ -21,9 +22,15 @@ export default function TimelinePage() {
     (async () => {
       const db = backend();
       const [posts, reacted, seen] = await Promise.all([
-        db.from("feed_posts").select("*").order("created_at", { ascending: false }).limit(MAX_POSTS),
-        db.from("post_reactions").select("post_id, kind, created_at"),
-        db.from("seen_posts").select("post_id"),
+        readAll<FeedPost>(
+          (from, to) =>
+            db.from("feed_posts").select("*").order("created_at", { ascending: false }).order("id").range(from, to),
+          MAX_POSTS,
+        ),
+        readAll<Reaction>((from, to) =>
+          db.from("post_reactions").select("post_id, kind, created_at").order("id").range(from, to),
+        ),
+        readAll<{ post_id: string }>((from, to) => db.from("seen_posts").select("post_id").order("post_id").range(from, to)),
       ]);
       const failed = posts.error ?? reacted.error ?? seen.error;
       if (failed) {
@@ -31,9 +38,9 @@ export default function TimelinePage() {
         setError("タイムラインを読み込めませんでした。");
         return;
       }
-      const reactionRows = (reacted.data ?? []) as Reaction[];
-      const seenIds = new Set((seen.data ?? []).map((r: { post_id: string }) => r.post_id));
-      setFeed(rankFeed((posts.data ?? []) as FeedPost[], reactionRows, seenIds, Date.now()));
+      const reactionRows = reacted.data;
+      const seenIds = new Set(seen.data.map((r) => r.post_id));
+      setFeed(rankFeed(posts.data, reactionRows, seenIds, Date.now()));
       setReactions(groupReactions(reactionRows));
     })();
   }, []);

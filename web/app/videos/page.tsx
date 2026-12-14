@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { SHORT_FPS, SHORT_HEIGHT, SHORT_WIDTH, ShortVideo, type ShortVideoProps } from "@/components/ShortVideo";
 import { StatusMessage } from "@/components/StatusMessage";
 import { backend } from "@/lib/backend";
+import { readAll } from "@/lib/read-all";
 import type { FeedShort, Speaker } from "@/lib/types";
 
 type Media = { audio: Record<string, string>; characters: Partial<Record<Speaker, string>> };
@@ -24,14 +25,17 @@ export default function VideosPage() {
 
   useEffect(() => {
     void (async () => {
-      const client = backend();
-      const { data, error: selectError } = await client
-        .from("feed_shorts")
-        .select("id, material_id, episode, audio_s3_key, timeline, duration_seconds, created_at, importance, material_title, account_name, account_avatar_seed")
-        .order("importance", { ascending: false })
-        .order("created_at", { ascending: false });
+      const { data, error: selectError } = await readAll<FeedShort>((from, to) =>
+        backend()
+          .from("feed_shorts")
+          .select("id, material_id, episode, audio_s3_key, timeline, duration_seconds, created_at, importance, material_title, account_name, account_avatar_seed")
+          .order("importance", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
       if (selectError) return setError(selectError.message);
-      setShorts(data as FeedShort[]);
+      setShorts(data);
     })();
   }, []);
 
