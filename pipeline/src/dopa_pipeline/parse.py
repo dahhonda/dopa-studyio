@@ -194,10 +194,15 @@ def _find_caption(page: pymupdf.Page, bbox: pymupdf.Rect) -> str | None:
             best = (distance, i)
     if best is None:
         return None
-    # 折り返したキャプションは別のブロックになることがあるので、すぐ下に続くブロックをつなげる
+    # 折り返したキャプションは別のブロックになることがあるので、すぐ下に続くブロックをつなげる。
+    # 横に並ぶ別のブロック（隣の段など）は飛ばし、図の中に入ったら止める
+    first = pymupdf.Rect(blocks[best[1]][:4])
     parts = [blocks[best[1]]]
     for block in blocks[best[1] + 1 :]:
-        if block[1] - parts[-1][3] > 6 or CAPTION_PATTERN.match(block[4].strip()):
+        rect = pymupdf.Rect(block[:4])
+        if rect.x1 <= first.x0 or rect.x0 >= first.x1:
+            continue
+        if rect.intersects(bbox) or block[1] - parts[-1][3] > 6 or CAPTION_PATTERN.match(block[4].strip()):
             break
         parts.append(block)
     return _join_lines("\n".join(b[4] for b in parts))

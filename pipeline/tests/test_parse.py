@@ -6,7 +6,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from dopa_pipeline.parse import ScannedPdfError, _anchors_from_toc, _page_text, parse_pdf
+from dopa_pipeline.parse import ScannedPdfError, _anchors_from_toc, _find_caption, _page_text, parse_pdf
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "samples/web-api-performance/book.md"
@@ -99,3 +99,16 @@ def test_heading_position_follows_the_bookmark_destination():
     anchors = _anchors_from_toc(pymupdf.open("pdf", doc.tobytes()))
     assert [a.path for a in anchors] == [["Intro"], ["Summary"]]
     assert anchors[1].y > 300
+
+
+def test_caption_does_not_take_text_beside_it_or_inside_the_figure():
+    doc = pymupdf.open()
+    below = doc.new_page()
+    below.insert_text((72, 370), "Figure 1 Request flow")
+    below.insert_text((350, 384), "Sidebar note")  # 隣の段の次の行
+    assert _find_caption(below, pymupdf.Rect(72, 200, 300, 350)) == "Figure 1 Request flow"
+
+    above = doc.new_page()
+    above.insert_text((72, 180), "Figure 2 Cache layers")
+    above.insert_text((80, 196), "Client")
+    assert _find_caption(above, pymupdf.Rect(72, 190, 300, 350)) == "Figure 2 Cache layers"
