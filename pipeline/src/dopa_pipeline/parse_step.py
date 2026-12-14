@@ -15,6 +15,15 @@ def load_material(api: DataApi, material_id: str) -> Row:
     return rows[0]
 
 
+def load_current_generation(api: DataApi, material_id: str) -> tuple[Row, str]:
+    """資料と、その表示中の世代の id。表示中の世代が無ければ LookupError。"""
+    material = load_material(api, material_id)
+    generation_id = material.get("current_generation_id")
+    if not generation_id:
+        raise LookupError("表示中の世代がない。先に dopa generate を最後まで流す")
+    return material, generation_id
+
+
 def run_parse(api: DataApi, storage: Storage, material_id: str) -> None:
     material = load_material(api, material_id)
     by_id = {"id": f"eq.{material_id}"}

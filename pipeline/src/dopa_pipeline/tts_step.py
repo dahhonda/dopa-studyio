@@ -16,7 +16,7 @@ import httpx
 
 from dopa_pipeline.backend import DataApi, Row
 from dopa_pipeline.jobs import now, run_job
-from dopa_pipeline.parse_step import load_material
+from dopa_pipeline.parse_step import load_current_generation
 from dopa_pipeline.storage import Storage, material_key
 
 # VOICEVOX の話者 id（ノーマルのスタイル）。クレジット表記は画面が出す
@@ -95,10 +95,7 @@ def build_audio(episode: dict, synthesize) -> tuple[bytes, list[dict], float]:
 
 
 def run_tts(api: DataApi, storage: Storage, material_id: str, voicevox: Voicevox) -> None:
-    material = load_material(api, material_id)
-    generation_id = material.get("current_generation_id")
-    if not generation_id:
-        raise LookupError("表示中の世代がない。先に dopa generate を最後まで流す")
+    material, generation_id = load_current_generation(api, material_id)
 
     # 資料を「完了」にするのは、音声までできてから。投稿はもう表示されているので、音声で失敗しても「完了」にする
     with run_job(api, material, "tts", status_on_failure="ready") as job:

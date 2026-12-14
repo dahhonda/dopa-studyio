@@ -17,7 +17,7 @@ from dopa_pipeline.jobs import Job, now, run_job
 from dopa_pipeline.llm import Llm, LlmOutputError
 from dopa_pipeline.models.knowledge_extraction_schema import KnowledgeExtraction
 from dopa_pipeline.models.post_generation_schema import Post, PostGeneration
-from dopa_pipeline.parse_step import load_material
+from dopa_pipeline.parse_step import load_current_generation, load_material
 
 CONCURRENCY = int(os.environ.get("DOPA_LLM_CONCURRENCY", "4"))
 # LLM の出力が不正で飛ばした件数がこの割合を超えたら、結果を使わずに失敗にする（前の世代を残す）
@@ -281,10 +281,7 @@ def run_regenerate_posts(
 
     世代は切り替えない。投稿を書き直せた知識項目の投稿だけを消して、同じ世代の投稿として書き直す。
     """
-    material = load_material(api, material_id)
-    generation_id = material.get("current_generation_id")
-    if not generation_id:
-        raise LookupError("表示中の世代がない。先に dopa generate を最後まで流す")
+    material, generation_id = load_current_generation(api, material_id)
 
     with run_job(api, material, "generate", status_on_failure=None) as job:
         llm.wait_until_ready()

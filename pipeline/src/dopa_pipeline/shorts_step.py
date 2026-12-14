@@ -13,7 +13,7 @@ from dopa_pipeline.generate_step import _parallel, check_post_text
 from dopa_pipeline.jobs import Job, run_job
 from dopa_pipeline.llm import Llm
 from dopa_pipeline.models.episode_schema import Episode
-from dopa_pipeline.parse_step import load_material
+from dopa_pipeline.parse_step import load_current_generation
 
 # 1 冊あたりに作るショートの本数（重要度の高い順）
 SHORTS_PER_MATERIAL = int(os.environ.get("DOPA_SHORTS_PER_MATERIAL", "30"))
@@ -70,10 +70,7 @@ def run_regenerate_shorts(api: DataApi, llm: Llm, material_id: str) -> None:
 
     台本を書き直せた知識項目のショートだけを置き換える。書き直した分の音声は消えるので、あとで dopa tts を流す。
     """
-    material = load_material(api, material_id)
-    generation_id = material.get("current_generation_id")
-    if not generation_id:
-        raise LookupError("表示中の世代がない。先に dopa generate を最後まで流す")
+    material, generation_id = load_current_generation(api, material_id)
 
     with run_job(api, material, "generate", status_on_failure=None) as job:
         llm.wait_until_ready()
