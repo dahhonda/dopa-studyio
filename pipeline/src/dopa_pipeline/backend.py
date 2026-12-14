@@ -27,6 +27,8 @@ RETRY_STATUSES = {429, 502, 503, 504}
 # 送り直しても結果が変わらないメソッド。POST は、届いたのに応答だけ失われたときに行が重複しうるので、
 # 確実に受け付けられていない 503 でだけ作り直す
 IDEMPOTENT_METHODS = {"GET", "PATCH", "DELETE"}
+# Data API が 1 回の読み取りで返す最大の行数（limit をこれより大きくしても増えない）
+MAX_ROWS_PER_READ = 1000
 
 Row = dict[str, Any]
 
@@ -123,7 +125,14 @@ class DataApi:
     # --- PostgREST の薄いラッパー。filters は {"id": "eq.xxx"} の形 ---
 
     def select(self, table: str, filters: dict[str, str] | None = None, columns: str = "*", **params: str) -> list[Row]:
-        return self.request("GET", f"/rest/{table}", {"select": columns, **(filters or {}), **params}).json()
+        """条件に合う行をすべて返す。1 回の読み取りの上限を超える分は、続きを読みに行く。"""
+        query = {"select": columns, **(filters or {}), "order": "id.asc", **params, "limit": str(MAX_ROWS_PER_READ)}
+        rows: list[Row] = []
+        while True:
+            page = self.request("GET", f"/rest/{table}", {**query, "offset": str(len(rows))}).json()
+            rows.extend(page)
+            if len(page) < MAX_ROWS_PER_READ:
+                return rows
 
     def insert(self, table: str, rows: Iterable[Row], returning: bool = False) -> list[Row]:
         inserted: list[Row] = []

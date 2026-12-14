@@ -7,6 +7,7 @@ from botocore.credentials import Credentials
 from dopa_pipeline import backend
 from dopa_pipeline.backend import (
     MAX_BODY_BYTES,
+    MAX_ROWS_PER_READ,
     DataApi,
     DataApiError,
     _chunk_rows,
@@ -46,6 +47,20 @@ def _api(handler) -> DataApi:
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
     monkeypatch.setattr(backend.time, "sleep", lambda _: None)
+
+
+def test_select_reads_past_the_row_limit():
+    total = MAX_ROWS_PER_READ + 1
+    offsets = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        offset = int(request.url.params["offset"])
+        offsets.append(offset)
+        rows = [{"id": i} for i in range(offset, min(offset + MAX_ROWS_PER_READ, total))]
+        return httpx.Response(200, json=rows)
+
+    assert len(_api(handler).select("knowledge_items")) == total
+    assert offsets == [0, MAX_ROWS_PER_READ]
 
 
 def test_idempotent_requests_are_retried_after_transient_errors():
