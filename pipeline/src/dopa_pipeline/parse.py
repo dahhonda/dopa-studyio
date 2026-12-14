@@ -274,10 +274,15 @@ def _vector_regions(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], bool]:
     regions = [r for r in merged if min(r.width, r.height) >= MIN_FIGURE_SIZE]
     # 縦横どちらも小さい描画（アイコン・チェックボックス・小さな囲み）しかなければ、図の検出に失敗したとはみなさない
     leftover = not regions and any(max(r.width, r.height) >= MIN_FIGURE_SIZE for r in merged)
-    return [_with_labels(page, r) for r in regions], leftover
+    if not regions:
+        return [], leftover
+    # ページのレイアウトの解析は重いので、1 回だけ行って図ごとに使い回す
+    blocks = page.get_text("dict")["blocks"]
+    body_size = _body_font_size(blocks)
+    return [_with_labels(blocks, body_size, r) for r in regions], leftover
 
 
-def _with_labels(page: pymupdf.Page, region: pymupdf.Rect) -> pymupdf.Rect:
+def _with_labels(blocks: list[dict], body_size: float, region: pymupdf.Rect) -> pymupdf.Rect:
     """図のまわりにあるテキスト（ラベル）を領域に含める。
 
     - 描画の領域の中に収まっている行は、大きさに関係なく含める（箱の中の文字など）
@@ -286,9 +291,8 @@ def _with_labels(page: pymupdf.Page, region: pymupdf.Rect) -> pymupdf.Rect:
     """
     area = region + (-FIGURE_LABEL_MARGIN, -FIGURE_LABEL_MARGIN, FIGURE_LABEL_MARGIN, FIGURE_LABEL_MARGIN)
     inner = region + (-2, -2, 2, 2)
-    body_size = _body_font_size(page)
     result = pymupdf.Rect(region)
-    for block in page.get_text("dict")["blocks"]:
+    for block in blocks:
         for line in block.get("lines", []):
             rect = pymupdf.Rect(line["bbox"])
             text = "".join(span["text"] for span in line["spans"]).strip()
@@ -300,10 +304,10 @@ def _with_labels(page: pymupdf.Page, region: pymupdf.Rect) -> pymupdf.Rect:
     return result + (-4, -4, 4, 4)
 
 
-def _body_font_size(page: pymupdf.Page) -> float:
-    """ページで最も多くの文字に使われている文字の大きさ（＝本文の大きさ）。"""
+def _body_font_size(blocks: list[dict]) -> float:
+    """ページで最も多くの文字に使われている文字の大きさ（＝本文の大きさ）。blocks は get_text("dict") のもの。"""
     counts: dict[float, int] = {}
-    for block in page.get_text("dict")["blocks"]:
+    for block in blocks:
         for line in block.get("lines", []):
             for span in line["spans"]:
                 size = round(span["size"], 1)
