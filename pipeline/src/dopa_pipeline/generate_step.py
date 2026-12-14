@@ -9,6 +9,7 @@ import re
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 from dopa_pipeline import prompts
 from dopa_pipeline.backend import DataApi, Row
@@ -288,9 +289,11 @@ def run_regenerate_posts(
         items = [(k, chunks[k["chunk_id"]]) for k in knowledge if k["chunk_id"] in chunks]
 
         post_rows = _write_posts(llm, material["title"], items, job, generation_id)
-        if post_rows:
-            ids = ",".join(sorted({row["knowledge_item_id"] for row in post_rows}))
-            api.delete("posts", {"knowledge_item_id": f"in.({ids})"})
-        api.insert("posts", post_rows)
+        # 新しい投稿を入れてから、同じ知識項目のそれより前の投稿を消す（途中で失敗しても、投稿が消えたままにならない）
+        inserted = api.insert("posts", post_rows, returning=True)
+        if inserted:
+            ids = ",".join(sorted({row["knowledge_item_id"] for row in inserted}))
+            since = min((row["created_at"] for row in inserted), key=datetime.fromisoformat)
+            api.delete("posts", {"knowledge_item_id": f"in.({ids})", "created_at": f"lt.{since}"})
         job.progress(len(items), phase="done")
         print(f"知識項目 {len(items)} 件から、投稿 {len(post_rows)} 件を書き直した")

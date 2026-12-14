@@ -5,6 +5,7 @@
 
 import os
 from collections.abc import Callable
+from datetime import datetime
 
 from dopa_pipeline import prompts
 from dopa_pipeline.backend import DataApi, Row
@@ -82,9 +83,14 @@ def run_regenerate_shorts(api: DataApi, llm: Llm, material_id: str) -> None:
         )
         items = sorted(((k, chunks[k["chunk_id"]]) for k in knowledge), key=lambda kc: kc[1]["seq"])
         rows = write_shorts(llm, material["title"], items, job, generation_id)
-        if rows:
-            ids = ",".join(sorted({row["knowledge_item_id"] for row in rows}))
-            api.delete("shorts", {"material_id": f"eq.{material_id}", "knowledge_item_id": f"in.({ids})"})
-        api.insert("shorts", rows)
+        # 新しい台本を入れてから、同じ知識項目のそれより前のショートを消す（途中で失敗しても、消えたままにならない）
+        inserted = api.insert("shorts", rows, returning=True)
+        if inserted:
+            ids = ",".join(sorted({row["knowledge_item_id"] for row in inserted}))
+            since = min((row["created_at"] for row in inserted), key=datetime.fromisoformat)
+            api.delete(
+                "shorts",
+                {"material_id": f"eq.{material_id}", "knowledge_item_id": f"in.({ids})", "created_at": f"lt.{since}"},
+            )
         job.progress(len(rows), phase="done")
         print(f"ショートの台本 {len(rows)} 本を書き直した")
