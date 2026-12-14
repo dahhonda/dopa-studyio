@@ -24,7 +24,9 @@ def run_parse(api: DataApi, storage: Storage, material_id: str) -> None:
         result = parse_pdf(storage.get(material_key(material_id, "source.pdf")))
         owner = {"owner_id": material["owner_id"], "material_id": material_id}
 
-        # 解析し直す場合は前の結果を消す（チャンクを消すと、そこから作った知識項目と投稿も消える）
+        # 解析し直す場合は前の結果を消す（チャンクを消すと、そこから作った知識項目・投稿・ショートも消える）。
+        # 消える世代を表示中のままにしないよう、先に表示中の世代の指し先を外す
+        api.update("materials", by_id, {"current_generation_id": None, "updated_at": now()})
         api.delete("chunks", {"material_id": f"eq.{material_id}"})
         api.delete("figures", {"material_id": f"eq.{material_id}"})
 
