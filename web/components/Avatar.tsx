@@ -14,7 +14,7 @@ export function Avatar({ title, seed }: { title: string; seed: string | null }) 
       className={`flex size-10 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white ${color}`}
       aria-hidden
     >
-      {title.trim().charAt(0)}
+      {Array.from(title.trim())[0]}
     </div>
   );
 }
