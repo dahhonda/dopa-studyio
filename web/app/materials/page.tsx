@@ -77,11 +77,14 @@ export default function MaterialsPage() {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    let cancelled = false;
     const load = async () => {
       const { data, error } = await backend()
         .from("materials")
         .select("id, title, author, status, page_count, account_avatar_seed, created_at, jobs(kind, status, phase, progress_done, progress_total, error, created_at)")
         .order("created_at", { ascending: false });
+      // 読み込みを待つあいだに読み直し（削除・アップロード）や画面の切り替えがあったら、古い結果は捨てる
+      if (cancelled) return;
       if (error) console.error(error);
       else setMaterials(data as Material[]);
       // 処理中の資料があるあいだだけ、数秒おきに読み直す
@@ -90,7 +93,10 @@ export default function MaterialsPage() {
       }
     };
     void load();
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [reloadKey]);
 
   return (
