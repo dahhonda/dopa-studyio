@@ -1,5 +1,5 @@
 import "server-only";
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client, paginateListObjectsV2 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // BUCKET_NAME と BUCKET_REGION は Amplify の s3 統合が渡す（サーバー側だけで読める）。
@@ -27,6 +27,9 @@ export function signedGetUrl(key: string, expiresIn = 3600): Promise<string> {
 }
 
 export async function listKeys(prefix: string): Promise<string[]> {
-  const { Contents } = await s3().send(new ListObjectsV2Command({ Bucket: bucketName()!, Prefix: prefix }));
-  return (Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []));
+  const keys: string[] = [];
+  for await (const page of paginateListObjectsV2({ client: s3() }, { Bucket: bucketName()!, Prefix: prefix })) {
+    keys.push(...(page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : [])));
+  }
+  return keys;
 }
