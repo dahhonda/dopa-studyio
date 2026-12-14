@@ -1,6 +1,6 @@
 <mxfile host="drawio">
   <diagram id="architecture" name="全体アーキテクチャ">
-    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="880" math="0" shadow="0">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="1060" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -12,11 +12,14 @@
         <mxCell id="grpAmplify" value="Amplify Gen 3" style="rounded=1;arcSize=3;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="40" y="300" width="560" height="480" as="geometry" />
         </mxCell>
-        <mxCell id="grpCDK" value="CDK スタック" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="grpCDK" value="CDK スタック（DopaStudyio）" style="rounded=1;arcSize=2;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="720" y="40" width="800" height="800" as="geometry" />
         </mxCell>
         <mxCell id="grpTasks" value="パイプラインのタスク" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6c8ebf;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontColor=#333333;" vertex="1" parent="1">
           <mxGeometry x="760" y="440" width="340" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="grpBootstrap" value="CDK の bootstrap スタック（CDKToolkit）" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="720" y="880" width="380" height="150" as="geometry" />
         </mxCell>
 
         <!-- スマホ / PC -->
@@ -45,9 +48,6 @@
         <mxCell id="EB" value="EventBridge" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="1140" y="110" width="160" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="ECR" value="ECR" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="1">
-          <mxGeometry x="1370" y="80" width="120" height="100" as="geometry" />
-        </mxCell>
         <mxCell id="SFN" value="Step Functions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="1140" y="290" width="160" height="60" as="geometry" />
         </mxCell>
@@ -62,6 +62,16 @@
         </mxCell>
         <mxCell id="TTS" value="音声タスク&lt;br&gt;Fargate + VOICEVOX" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="800" y="710" width="260" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- CDK の bootstrap スタック -->
+        <mxCell id="ECR" value="ECR&lt;br&gt;パイプラインのワーカー&lt;br&gt;（cdk deploy がビルドして push）" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="800" y="920" width="220" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- 外部のサービス -->
+        <mxCell id="HUB" value="Docker Hub&lt;br&gt;vLLM・VOICEVOX Engine" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="1160" y="920" width="180" height="90" as="geometry" />
         </mxCell>
 
         <!-- 矢印 -->
@@ -121,10 +131,27 @@
           <mxGeometry x="-0.5" relative="1" as="geometry" />
         </mxCell>
         <mxCell id="eSTATDB" value="Data API（service_role / SigV4）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#dae8fc;exitX=0.5;exitY=1;entryX=0.5;entryY=1;" edge="1" parent="1" source="STAT" target="DB">
-          <mxGeometry x="-0.19" relative="1" as="geometry">
+          <mxGeometry x="0.03" relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="1430" y="820" />
               <mxPoint x="350" y="820" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eECRTasks" value="イメージの pull" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;entryX=0.4412;entryY=1;" edge="1" parent="1" source="ECR" target="grpTasks">
+          <mxGeometry x="0" relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eHUBTTS" value="イメージの pull&lt;br&gt;（VOICEVOX）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#dae8fc;exitX=0.2222;exitY=0;entryX=1;entryY=0.5;" edge="1" parent="1" source="HUB" target="TTS">
+          <mxGeometry x="0.5" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1200" y="740" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eHUBGEN" value="イメージの pull&lt;br&gt;（vLLM）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#dae8fc;exitX=0.7222;exitY=0;entryX=1;entryY=0.5;" edge="1" parent="1" source="HUB" target="GEN">
+          <mxGeometry x="-0.3" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1290" y="620" />
             </Array>
           </mxGeometry>
         </mxCell>

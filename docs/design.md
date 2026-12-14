@@ -113,7 +113,7 @@ flowchart TB
     DB[("Postgres<br/>RLS + Data API")]
   end
 
-  subgraph CDK["CDK スタック"]
+  subgraph CDK["CDK スタック（DopaStudyio）"]
     S3[("S3<br/>PDF・図・音声・モデル重み・素材")]
     EB["EventBridge"]
     SFN["Step Functions"]
@@ -121,8 +121,13 @@ flowchart TB
     GEN["生成タスク<br/>ECS Managed Instances（g6.xlarge / L4 ほか）<br/>vLLM + ワーカー"]
     TTS["音声タスク<br/>Fargate + VOICEVOX"]
     STAT["状態更新 Lambda"]
-    ECR[("ECR")]
   end
+
+  subgraph Bootstrap["CDK の bootstrap スタック（CDKToolkit）"]
+    ECR[("ECR<br/>パイプラインのワーカー<br/>（cdk deploy がビルドして push）")]
+  end
+
+  HUB[("Docker Hub<br/>vLLM・VOICEVOX Engine")]
 
   UI -- "サインイン" --> AUTH
   UI -- "読み書き（RLS）" --> DB
@@ -134,6 +139,9 @@ flowchart TB
   SFN --> STAT
   PARSE & GEN & TTS & STAT -- "Data API（service_role / SigV4）" --> DB
   PARSE & GEN & TTS <--> S3
+  ECR -- "イメージの pull" --> PARSE & GEN & TTS
+  HUB -- "イメージの pull（vLLM）" --> GEN
+  HUB -- "イメージの pull（VOICEVOX）" --> TTS
   RP --- UI
 ```
 
