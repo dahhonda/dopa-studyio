@@ -287,6 +287,7 @@ def run_regenerate_posts(
         raise LookupError("表示中の世代がない。先に dopa generate を最後まで流す")
 
     with run_job(api, material, "generate", status_on_failure=None) as job:
+        llm.wait_until_ready()
         all_chunks = api.select("chunks", {"material_id": f"eq.{material_id}"}, order="seq.asc")
         chunks = {c["id"]: c for c in _select_chunks(all_chunks, limit_chunks, chunk_seqs)}
         knowledge = api.select(
