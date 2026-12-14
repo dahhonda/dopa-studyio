@@ -48,7 +48,7 @@ def run_job(api: DataApi, material: Row, kind: str, status_on_failure: str | Non
     job = Job(api, row)
     try:
         yield job
-    except Exception as e:
+    except BaseException as e:
         api.update(
             "jobs",
             {"id": f"eq.{job.id}"},
