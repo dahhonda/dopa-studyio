@@ -184,7 +184,7 @@ flowchart TB
 | `knowledge_items` | id, material_id, chunk_id, summary, importance, source_type(`explicit`/`inferred`/`supplemental`), page_refs, topics | 投稿とショートの元 |
 | `posts` | id, material_id, knowledge_item_id, style(`surprise`/`question`/`tips`/`quiz`), body, detail, quiz(jsonb), page_refs, generation_id, created_at | `detail` は事前に生成しておく詳しい解説 |
 | `post_reactions` | id, post_id, kind(`like`/`bookmark`/`not_interested`), created_at | (post_id, kind) で一意 |
-| `post_impressions` | id, post_id, shown_at, dwell_ms, expanded | 暗黙の行動ログ。v1 では記録だけ |
+| `post_impressions` | id, post_id, shown_at, dwell_ms, expanded | 暗黙の行動ログ。v1 では既読の判定にだけ使う（投稿ごとにまとめたビュー `seen_posts` を読む） |
 | `shorts` | id, material_id, knowledge_item_id, episode(jsonb), audio_s3_key, duration_ms, status | 「できれば」の範囲 |
 
 - 削除は `materials` からの `ON DELETE CASCADE` で一括削除する。S3 のオブジェクトは削除用のサーバールートで `materials/{material_id}/` 配下をまとめて消す。

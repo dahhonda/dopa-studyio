@@ -22,7 +22,7 @@ export default function TimelinePage() {
       const [posts, reacted, seen] = await Promise.all([
         db.from("feed_posts").select("*").order("created_at", { ascending: false }).limit(MAX_POSTS),
         db.from("post_reactions").select("post_id, kind, created_at"),
-        db.from("post_impressions").select("post_id").order("shown_at", { ascending: false }).limit(5000),
+        db.from("seen_posts").select("post_id"),
       ]);
       const failed = posts.error ?? reacted.error ?? seen.error;
       if (failed) {
