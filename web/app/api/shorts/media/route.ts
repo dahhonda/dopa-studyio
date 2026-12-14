@@ -1,3 +1,6 @@
+import { access } from "node:fs/promises";
+import path from "node:path";
+
 import { bucketName, listKeys, signedGetUrl } from "@/lib/server/s3";
 import { fetchAsUser } from "@/lib/server/user-backend";
 
@@ -25,11 +28,20 @@ export async function POST(request: Request) {
   if (!found.ok) return Response.json({ error: "ショートを確認できませんでした" }, { status: 502 });
 
   if (local) {
-    // ローカル開発ではバケットの代わりに、パイプラインのローカルのストレージから返す（立ち絵はない）
-    const audio = Object.fromEntries(
-      found.rows.map((row) => [row.id, `/api/local-media?key=${encodeURIComponent(row.audio_s3_key)}`]),
-    );
-    return Response.json({ audio, characters: {} });
+    // ローカル開発ではバケットの代わりに、パイプラインのローカルのストレージ（../data/storage）から返す。
+    // 立ち絵は data/storage/assets/characters/zundamon.png のように置く
+    const audio = Object.fromEntries(found.rows.map((row) => [row.id, localMediaUrl(row.audio_s3_key)]));
+    const characters: Partial<Record<(typeof CHARACTERS)[number], string>> = {};
+    for (const name of CHARACTERS) {
+      const key = `assets/characters/${name}.png`;
+      const file = path.resolve(process.cwd(), "..", "data", "storage", key);
+      const exists = await access(file).then(
+        () => true,
+        () => false,
+      );
+      if (exists) characters[name] = localMediaUrl(key);
+    }
+    return Response.json({ audio, characters });
   }
 
   const audio = Object.fromEntries(
@@ -45,4 +57,8 @@ export async function POST(request: Request) {
   }
 
   return Response.json({ audio, characters });
+}
+
+function localMediaUrl(key: string): string {
+  return `/api/local-media?key=${encodeURIComponent(key)}`;
 }
