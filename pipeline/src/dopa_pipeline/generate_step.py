@@ -119,8 +119,9 @@ def saved_quiz(post: Post) -> dict | None:
 
 
 # 同じ 1〜4 文字が 6 回以上続く（構造化出力で起きる、繰り返しが止まらなくなる暴走）。
-# 空白や改行の連続は害がないので対象にしない（保存時に clean_text でまとめる）
-REPETITION = re.compile(r"(\S.{0,3}?)\1{5,}", re.S)
+# 空白や改行の連続は害がないので対象にしない（保存時に clean_text でまとめる）。
+# 数字や ASCII の記号で始まる繰り返し（大きな数値や区切り線）も、正当な表記なので対象にしない
+REPETITION = re.compile(r"([^\s0-9!-/:-@\[-`{-~].{0,3}?)\1{5,}", re.S)
 EMOJI = re.compile("[\U0001f300-\U0001faff☀-➿]")
 MAX_EMOJI = 3
 REPLY_CALL = re.compile(r"リプライ|リプ欄|コメント欄|返信で教え|引用(?:リツイート|RT|ポスト)")

@@ -14,6 +14,11 @@ def test_runs_of_whitespace_are_not_runaway():
     check_post_text("段落のあと、          空白が続いても\n\n\n\n\n\n\n問題にしない。", SOURCE)
 
 
+def test_large_numbers_and_rules_are_not_runaway():
+    check_post_text("1 日に 1000000 件のリクエストをさばく。", SOURCE)
+    check_post_text("ここまでが前提。\n======\nここからが本題。", SOURCE)
+
+
 def test_clean_text_collapses_whitespace():
     assert clean_text("  一行目        の続き  \n\n\n\n二行目 ") == "一行目 の続き\n\n二行目"
 
