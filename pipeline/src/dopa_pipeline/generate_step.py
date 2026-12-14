@@ -164,6 +164,7 @@ def _check_posts(source: str, styles: list[str]) -> Callable[[PostGeneration], N
             check_post_text(post.detail, source)
             if post.style == "quiz" and post.quiz is not None:
                 check_post_text(post.quiz.question + "".join(c.root for c in post.quiz.choices), source)
+                check_post_text(post.quiz.explanation, source)
 
     return validate
 
