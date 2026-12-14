@@ -34,7 +34,8 @@ export type Reaction = {
   created_at: string;
 };
 
-export type Speaker = "zundamon" | "metan";
+export const SPEAKERS = ["zundamon", "metan"] as const;
+export type Speaker = (typeof SPEAKERS)[number];
 
 /** schemas/episode.schema.json の Episode に対応する。 */
 export type Episode = {

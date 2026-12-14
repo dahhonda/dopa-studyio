@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { bucketName, listKeys, signedGetUrl } from "@/lib/server/s3";
 import { fetchAsUser } from "@/lib/server/user-backend";
+import { SPEAKERS, type Speaker } from "@/lib/types";
 
 // 動画画面が使う、ショートの音声と立ち絵の署名付き URL を発行する。
 // 音声は呼び出した本人のショートのものだけ（RLS で確かめる）。立ち絵は S3 の assets/characters/ に利用者が置く
@@ -10,7 +11,6 @@ import { fetchAsUser } from "@/lib/server/user-backend";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_IDS = 100;
-const CHARACTERS = ["zundamon", "metan"] as const;
 
 export async function POST(request: Request) {
   const { ids } = ((await request.json().catch(() => null)) ?? {}) as { ids?: unknown };
@@ -31,8 +31,8 @@ export async function POST(request: Request) {
     // ローカル開発ではバケットの代わりに、パイプラインのローカルのストレージ（../data/storage）から返す。
     // 立ち絵は data/storage/assets/characters/zundamon.png のように置く
     const audio = Object.fromEntries(found.rows.map((row) => [row.id, localMediaUrl(row.audio_s3_key)]));
-    const characters: Partial<Record<(typeof CHARACTERS)[number], string>> = {};
-    for (const name of CHARACTERS) {
+    const characters: Partial<Record<Speaker, string>> = {};
+    for (const name of SPEAKERS) {
       const key = `assets/characters/${name}.png`;
       const file = path.resolve(process.cwd(), "..", "data", "storage", key);
       const exists = await access(file).then(
@@ -50,8 +50,8 @@ export async function POST(request: Request) {
 
   // 立ち絵は assets/characters/zundamon.png のような名前で置く（拡張子は問わない）。なければ画面が代わりの絵を出す
   const keys = await listKeys("assets/characters/");
-  const characters: Partial<Record<(typeof CHARACTERS)[number], string>> = {};
-  for (const name of CHARACTERS) {
+  const characters: Partial<Record<Speaker, string>> = {};
+  for (const name of SPEAKERS) {
     const key = keys.find((k) => k.split("/").pop()?.split(".")[0] === name);
     if (key) characters[name] = await signedGetUrl(key);
   }
