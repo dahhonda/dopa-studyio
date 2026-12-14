@@ -13,7 +13,7 @@ const MAX_IDS = 100;
 const CHARACTERS = ["zundamon", "metan"] as const;
 
 export async function POST(request: Request) {
-  const { ids } = (await request.json()) as { ids?: unknown };
+  const { ids } = ((await request.json().catch(() => null)) ?? {}) as { ids?: unknown };
   if (!Array.isArray(ids) || ids.length > MAX_IDS || !ids.every((id) => typeof id === "string" && UUID.test(id))) {
     return Response.json({ error: `ids には ${MAX_IDS} 件までの id を渡してください` }, { status: 400 });
   }
