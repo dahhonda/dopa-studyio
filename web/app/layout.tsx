@@ -6,12 +6,18 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Dopa Studyio",
   description: "身につけたい内容だけが流れてくるタイムライン",
+  // iOS でホーム画面に追加したときに、Safari の枠なしのアプリとして開く（マニフェストは app/manifest.ts）
+  appleWebApp: { capable: true, title: "Dopa Studyio", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
