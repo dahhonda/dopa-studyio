@@ -1,6 +1,7 @@
 import pytest
 
-from dopa_pipeline.generate_step import _check_styles, assign_styles, check_post_text, clean_text, saved_quiz
+from dopa_pipeline.generate_step import _check_styles, _parallel, assign_styles, check_post_text, clean_text, saved_quiz
+from dopa_pipeline.llm import LlmOutputError
 
 SOURCE = "〔p.6〕\nこのパターンの良いところは、キャッシュが落ちてもデータベース\nから読めばサービスを続けられることだ。"
 
@@ -100,3 +101,25 @@ def test_technical_terms_and_code_are_not_copies():
     source = "〔p.4〕\nこれを coordinated omission（協調的な欠落）と呼ぶ。\nSELECT * FROM authors WHERE id = ?;"
     check_post_text("負荷試験で起きる coordinated omission（協調的な欠落）に注意しよう。", source)
     check_post_text("まとめて取るなら SELECT * FROM authors WHERE id IN (...) を使う。", source)
+
+
+class FakeJob:
+    def progress(self, done, total=None, phase=None):
+        pass
+
+
+def _fail_odd(n: int) -> int:
+    if n % 2:
+        raise LlmOutputError(f"{n} は不正")
+    return n
+
+
+def test_parallel_skips_a_few_invalid_outputs():
+    results = _parallel([0, 1, 2], _fail_odd, FakeJob(), "extracting")
+    assert [r for _, r in results] == [0, None, 2]
+
+
+def test_parallel_fails_when_most_outputs_are_invalid():
+    # ほとんど空の結果で世代を切り替えて、前の投稿を消さないため
+    with pytest.raises(RuntimeError):
+        _parallel([1, 2, 3], _fail_odd, FakeJob(), "extracting")
