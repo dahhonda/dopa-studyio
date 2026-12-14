@@ -75,12 +75,13 @@ def main() -> None:
     p_generate.add_argument(
         "--chunk-seqs", type=lambda v: [int(x) for x in v.split(",")], help="対象のチャンクの番号（例: 9,10,13）"
     )
-    p_generate.add_argument(
+    only = p_generate.add_mutually_exclusive_group()
+    only.add_argument(
         "--posts-only",
         action="store_true",
         help="表示中の知識項目はそのままに、投稿だけを書き直す（プロンプトの調整用）",
     )
-    p_generate.add_argument(
+    only.add_argument(
         "--shorts-only",
         action="store_true",
         help="表示中の知識項目はそのままに、ショートの台本だけを書き直す",
@@ -90,6 +91,9 @@ def main() -> None:
     p_tts.add_argument("--material-id", required=True)
 
     args = parser.parse_args()
+    chunks_given = args.command == "generate" and (args.limit_chunks is not None or args.chunk_seqs is not None)
+    if chunks_given and args.shorts_only:
+        p_generate.error("--shorts-only は --limit-chunks / --chunk-seqs と併用できない（チャンクを選ばずに書き直す）")
     api = DataApi.from_env()
     storage = storage_module.from_env()
 
