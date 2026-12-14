@@ -63,7 +63,7 @@ def run_parse(api: DataApi, storage: Storage, material_id: str) -> None:
             preview_key = None
             if figure.preview is not None:
                 preview_key = material_key(material_id, f"figures/{figure_id}.preview.png")
-                storage.put(preview_key, figure.preview, "image/png")
+                storage.put(preview_key, figure.preview, content_type("png"))
             figure_rows.append(
                 {
                     **owner,

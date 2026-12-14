@@ -17,7 +17,7 @@ import httpx
 from dopa_pipeline.backend import DataApi, Row
 from dopa_pipeline.jobs import now, run_job
 from dopa_pipeline.parse_step import load_current_generation
-from dopa_pipeline.storage import Storage, material_key
+from dopa_pipeline.storage import Storage, content_type, material_key
 
 # VOICEVOX の話者 id（ノーマルのスタイル）。クレジット表記は画面が出す
 SPEAKERS = {"zundamon": 3, "metan": 2}
@@ -110,7 +110,7 @@ def run_tts(api: DataApi, storage: Storage, material_id: str, voicevox: Voicevox
             started = time.monotonic()
             audio, timeline, duration = build_audio(short["episode"], voicevox.synthesize)
             key = material_key(material_id, f"shorts/{short['id']}/audio.wav")
-            storage.put(key, audio, "audio/wav")
+            storage.put(key, audio, content_type("wav"))
             api.update(
                 "shorts",
                 {"id": f"eq.{short['id']}"},

@@ -27,7 +27,7 @@ from dopa_pipeline.generate_step import run_generate, run_regenerate_posts
 from dopa_pipeline.llm import Llm
 from dopa_pipeline.parse_step import run_parse
 from dopa_pipeline.shorts_step import run_regenerate_shorts
-from dopa_pipeline.storage import material_key
+from dopa_pipeline.storage import content_type, material_key
 from dopa_pipeline.tts_step import Voicevox, run_tts
 
 
@@ -37,7 +37,7 @@ def register(api: DataApi, storage: storage_module.Storage, pdf: Path, owner_id:
     metadata = pymupdf.open("pdf", data).metadata or {}
     material_id = str(uuid.uuid4())
     key = material_key(material_id, "source.pdf")
-    storage.put(key, data, "application/pdf")
+    storage.put(key, data, content_type("pdf"))
     resolved_title = title or metadata.get("title") or pdf.stem
     api.insert(
         "materials",
