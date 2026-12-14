@@ -1,0 +1,2 @@
+# .gitignore で除いている amplify.jsonc も、デプロイのアップロードには含める
+!/amplify.jsonc

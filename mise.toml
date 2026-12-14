@@ -1,0 +1,30 @@
+# 開発とデプロイのタスク。`mise tasks` で一覧、`mise run <タスク>` で実行する。
+# 長いタスクは mise-tasks/ にある（deploy・destroy・init・user）。
+# AWS CLI v2（最新版）と Docker は mise では入れないので、別に入れておく。
+
+[tools]
+node = "24"
+uv = "0.13"
+
+[tasks.setup]
+description = "依存パッケージを入れる（web・infra・pipeline）"
+run = [
+  "cd web && npm ci --no-audit --no-fund",
+  "cd infra && npm ci --no-audit --no-fund",
+  "cd pipeline && uv sync",
+]
+
+[tasks.dev]
+description = "ローカルで動かす（Amplify のローカルスタックと Next.js の開発サーバー。Docker が要る）"
+depends = ["init"]
+dir = "web"
+run = "aws amplifygen3 local run"
+
+[tasks.check]
+description = "型チェック・lint・テスト"
+run = [
+  "cd web && npx tsc --noEmit && npm run lint",
+  # cdk.json はデプロイ先ごとに作るものなので、ここでは使わずに合成だけ試す
+  "cd infra && npm run build && npx cdk synth --quiet --app 'npx tsx bin/app.ts' -c backendUrl=https://example.backend.amplify.app -c modelName=check >/dev/null",
+  "cd pipeline && uv run ruff check && uv run ruff format --check && uv run pytest -q",
+]

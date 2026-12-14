@@ -1,5 +1,6 @@
+// amplify.jsonc のひな形。mise run init（mise run deploy からも呼ばれる）が、この行を除きアプリ名を埋めて amplify.jsonc を作る
 {
-  "name": "dopa-studyio",
+  "name": "__APP_NAME__",
   "env": {
     "production": {},
     "preview": {}
@@ -12,7 +13,7 @@
   "backend": {
     "auth": {
       "appName": "Dopa Studyio",
-      // 自分専用なので新規登録は閉じる。アカウントは CLI の backend user create で作る
+      // 自分専用なので新規登録は閉じる。アカウントは mise run user で作る
       "emailAndPassword": {
         "enabled": true,
         "disableSignUp": true

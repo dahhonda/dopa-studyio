@@ -13,53 +13,17 @@
 | Lambda | タスクが起動できなかった・途中で落ちたときに、資料とジョブを失敗にし、理由を記録する |
 | AWS Budgets | 月 $30 を超えたらメールで通知する（`budgetEmail` を渡したときだけ） |
 
-## 確認
+## デプロイ
 
-```sh
-npm ci
-npm run build              # 型チェック
-npx cdk synth --quiet      # テンプレートの生成
-```
+リポジトリのルートで `mise run deploy` を実行する（[README](../README.md)）。このスタックについては、次のことを自動で行う。
 
-## 初回のデプロイ
+- `cdk.json.example` をもとに `cdk.json` を作る。Amplify のバックエンドの URL と、予算の通知先（初回に聞く）を埋める。`cdk.json` はデプロイ先ごとに違うので、リポジトリに含めない
+- GPU のクォータ（Running On-Demand G and VT instances）を確かめ、8 vCPU 未満なら上限緩和の申請を出すか聞く（g6.xlarge は 4、在庫切れのときの 2xlarge は 8 vCPU）
+- 初回だけ `cdk bootstrap` し、`cdk deploy` する。パイプラインのイメージは手元の Docker でビルドする
+- モデルの重み（約 16GB）を Hugging Face から取ってきて、出力の `ModelUri` に置く（置いてあれば飛ばす）
+- Web（Amplify）に、出力の `BucketName` のバケットを `s3` 統合でつなぐ
 
-`aws` と `cdk` のコマンドは、AWS の認証情報があるターミナルで実行する。
-
-1. GPU のクォータを確かめる。「Running On-Demand G and VT instances」の値が 4 以上必要（xlarge は 4 vCPU）。
-   在庫切れのときに 2xlarge（8 vCPU）も使えるようにするには 8 以上にする。
-
-   ```sh
-   aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --region ap-northeast-1 --query Quota.Value
-   ```
-
-2. CDK を使えるようにする（アカウントとリージョンごとに 1 回だけ）。
-
-   ```sh
-   npx cdk bootstrap
-   ```
-
-3. デプロイする。パイプラインのイメージを手元の Docker で作るので、Docker を起動しておく。
-
-   ```sh
-   npx cdk deploy -c budgetEmail=<通知先のメールアドレス>
-   ```
-
-   出力の `BucketName` と `ModelUri` を控える。
-
-4. モデルの重み（約 16GB）を S3 に置く。
-
-   ```sh
-   uvx hf download cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit --local-dir ../data/models/gemma-4-26B-A4B-it-AWQ-4bit
-   aws s3 sync ../data/models/gemma-4-26B-A4B-it-AWQ-4bit <ModelUri> --exclude '.cache/*'
-   ```
-
-5. Web（Amplify）にバケットをつなぎ、デプロイする。つないだ設定は次のデプロイから効く。
-
-   ```sh
-   cd ../web
-   aws amplifygen3 integration connect s3 --name storage --id <BucketName> --env production
-   aws amplifygen3 deploy -e production
-   ```
+型チェックと合成の確認は、ルートの `mise run check` に含まれる。
 
 ## 動作の確認
 

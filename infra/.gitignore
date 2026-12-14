@@ -1,3 +1,6 @@
 node_modules/
 cdk.out/
 cdk.context.json
+
+# mise run deploy が作る（デプロイ先ごとに違う）
+cdk.json

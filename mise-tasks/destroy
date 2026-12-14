@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#MISE description="AWS に作ったものをすべて消す（Amplify のアプリ、処理基盤、バケットと中身）。元に戻せない"
+source "$(dirname "$0")/../scripts/lib.sh"
+
+require_aws
+APP="$(app_name)"
+BUCKET="$(stack_output BucketName)"
+
+step "消すもの"
+info "- Amplify のアプリ ${APP}（サイト、データベース、サインインのユーザー、生成した投稿など）"
+info "- 処理基盤のスタック ${STACK}（Step Functions、ECS、Lambda、VPC など）"
+if [[ -n "$BUCKET" ]]; then
+  info "- S3 バケット $BUCKET と中身（アップロードした PDF、音声、モデルの重み）"
+fi
+info "CDK の bootstrap のスタック（CDKToolkit）は、ほかの CDK のプロジェクトも使うので残します。"
+read -r -p "消すなら、アプリ名（${APP}）を入力してください: " answer
+[[ "$answer" == "$APP" ]] || die "入力がアプリ名と違うので、やめました"
+
+if aws cloudformation describe-stacks --stack-name "$STACK" >/dev/null 2>&1; then
+  step "処理基盤を消す"
+  (cd "$INFRA" && npx cdk destroy --force)
+fi
+# バケットは、スタックを消してもデータが残る設定（RETAIN）にしているので、ここで中身ごと消す
+if [[ -n "$BUCKET" ]] && aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
+  step "バケットを消す"
+  aws s3 rb "s3://$BUCKET" --force >/dev/null
+  info "$BUCKET を消しました"
+fi
+
+if (cd "$WEB" && aws amplifygen3 app get --app "$APP" >/dev/null 2>&1); then
+  step "Amplify のアプリを消す"
+  (cd "$WEB" && aws amplifygen3 app delete --app "$APP" --yes)
+fi
+
+rm -f "$INFRA/cdk.json"
+step "すべて消しました"
+info "もう一度デプロイするときは mise run deploy を実行します"

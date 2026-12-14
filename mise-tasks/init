@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Amplify のアプリ名を決めて web/amplify.jsonc を作る（あれば何もしない）"
+source "$(dirname "$0")/../scripts/lib.sh"
+
+if [[ -f "$WEB/amplify.jsonc" ]]; then
+  info "web/amplify.jsonc はあります（アプリ名: $(app_name)）"
+  exit 0
+fi
+
+step "Amplify のアプリ名を決める"
+info "アプリ名はサイトの URL（https://<アプリ名>.amplify.app）になり、あとから変えられません。"
+info "小文字の英字・数字・ハイフンで、40 文字まで。"
+default="dopa-studyio-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)"
+while true; do
+  read -r -p "アプリ名 [$default]: " name
+  name="${name:-$default}"
+  if [[ ! "$name" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; then
+    warn "小文字の英字・数字・ハイフンで、英数字から始まる 40 文字までにしてください"
+    continue
+  fi
+  # 同じ名前のアプリがこのアカウントにあると、デプロイがそのアプリを上書きしてしまう
+  if aws sts get-caller-identity >/dev/null 2>&1 && aws amplifygen3 app get --app "$name" >/dev/null 2>&1; then
+    warn "このアカウントには、もう $name という名前のアプリがあります。デプロイすると、そのアプリのサイトとデータベースを上書きします"
+    confirm "自分がこのリポジトリから作ったアプリなら、そのまま使えます。使いますか" || continue
+  fi
+  break
+done
+
+# ひな形の 1 行目（ひな形であることの説明）を除き、アプリ名を埋める
+tail -n +2 "$WEB/amplify.jsonc.example" | sed "s/__APP_NAME__/$name/" >"$WEB/amplify.jsonc"
+info "web/amplify.jsonc を作りました（アプリ名: ${name}）"

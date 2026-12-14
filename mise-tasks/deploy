@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+#MISE description="AWS にデプロイする（Web・処理基盤・モデルの重み・サインインのユーザー）。何度実行してもよい"
+source "$(dirname "$0")/../scripts/lib.sh"
+
+# ---- 前提 ----
+
+step "前提を確かめる"
+require_aws
+require_docker
+info "AWS アカウント: $(aws sts get-caller-identity --query Account --output text)（リージョン: ${AWS_REGION}）"
+
+"$ROOT/mise-tasks/init"
+APP="$(app_name)"
+
+step "依存パッケージを入れる"
+(cd "$WEB" && npm ci --no-audit --no-fund --loglevel=error)
+(cd "$INFRA" && npm ci --no-audit --no-fund --loglevel=error)
+
+# ---- Web（Amplify） ----
+
+deploy_web() {
+  step "Web（Amplify のアプリ ${APP}）を本番にデプロイする（数分かかる）"
+  (cd "$WEB" && aws amplifygen3 deploy -e production)
+}
+deploy_web
+
+BACKEND_URL="$(cd "$WEB" && aws amplifygen3 backend info -e production --query BackendUrl --output text)"
+[[ "$BACKEND_URL" == https://* ]] || die "バックエンドの URL を取得できませんでした: $BACKEND_URL"
+info "バックエンド: $BACKEND_URL"
+
+# ---- 処理基盤（CDK） ----
+
+step "処理基盤の設定（infra/cdk.json）"
+# 予算の通知先は一度だけ聞き、空欄の答えも cdk.json に残す（次から聞かない）
+if [[ -f "$INFRA/cdk.json" ]] && node -e 'process.exit("budgetEmail" in require(process.argv[1]).context ? 0 : 1)' "$INFRA/cdk.json"; then
+  budget_email="$(node -e 'console.log(require(process.argv[1]).context.budgetEmail)' "$INFRA/cdk.json")"
+else
+  info "月の AWS の料金が \$30 を超えたらメールで知らせる設定（AWS Budgets）を作れます。"
+  read -r -p "通知先のメールアドレス（空欄なら作らない）: " budget_email
+fi
+# ひな形にバックエンドの URL と通知先を埋める。cdk.json はリポジトリに含めない
+node -e '
+  const fs = require("fs");
+  const [example, out, backendUrl, budgetEmail] = process.argv.slice(1);
+  const config = JSON.parse(fs.readFileSync(example, "utf8"));
+  config.context.backendUrl = backendUrl;
+  config.context.budgetEmail = budgetEmail;
+  fs.writeFileSync(out, JSON.stringify(config, null, 2) + "\n");
+' "$INFRA/cdk.json.example" "$INFRA/cdk.json" "$BACKEND_URL" "$budget_email"
+info "infra/cdk.json を書きました"
+
+step "GPU のクォータを確かめる"
+# Running On-Demand G and VT instances（vCPU 数）。g6.xlarge は 4、g6.2xlarge は 8 要る
+quota="$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text)"
+info "Running On-Demand G and VT instances: ${quota%.*} vCPU"
+if ((${quota%.*} < 8)); then
+  warn "GPU のクォータが足りません（8 以上が必要）。このままでは、資料をアップロードしても生成タスクが起動できません"
+  if confirm "クォータを 8 に上げる申請を出しますか（承認まで数時間〜数日かかることがあります）"; then
+    aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-DB2E81BA --desired-value 8 \
+      --query 'RequestedQuota.Status' --output text
+    info "申請しました。状況は Service Quotas のコンソールで確かめられます。デプロイはこのまま続けます"
+  fi
+fi
+
+if ! aws cloudformation describe-stacks --stack-name CDKToolkit >/dev/null 2>&1; then
+  step "CDK を使えるようにする（cdk bootstrap、このアカウントとリージョンで初回だけ）"
+  (cd "$INFRA" && npx cdk bootstrap)
+fi
+
+step "処理基盤（CDK のスタック ${STACK}）をデプロイする（初回は 10 分ほどかかる）"
+(cd "$INFRA" && npx cdk deploy --require-approval never)
+
+BUCKET="$(stack_output BucketName)"
+MODEL_URI="$(stack_output ModelUri)"
+[[ -n "$BUCKET" && -n "$MODEL_URI" ]] || die "スタックの出力（BucketName・ModelUri）を取得できませんでした"
+
+# ---- モデルの重み ----
+
+step "LLM の重みを S3 に置く"
+if aws s3 ls "${MODEL_URI}config.json" >/dev/null 2>&1; then
+  info "置いてあります（${MODEL_URI}）"
+else
+  local_dir="$ROOT/data/models/${MODEL_REPO#*/}"
+  info "Hugging Face から ${MODEL_REPO}（約 16GB）をダウンロードして、S3 にアップロードします"
+  uvx --from huggingface_hub hf download "$MODEL_REPO" --local-dir "$local_dir"
+  aws s3 sync "$local_dir" "$MODEL_URI" --exclude '.cache/*' --only-show-errors
+  info "置きました（${MODEL_URI}）"
+fi
+
+# ---- Web とバケットをつなぐ ----
+
+step "Web（Amplify）からバケットを使えるようにする"
+if (cd "$WEB" && aws amplifygen3 integration get --name storage >/dev/null 2>&1); then
+  info "つないであります"
+else
+  (cd "$WEB" && aws amplifygen3 integration connect s3 --name storage --id "$BUCKET" --env production)
+  # つないだ設定は次のデプロイから効く
+  deploy_web
+fi
+
+# ---- サインインのユーザー ----
+
+users="$(cd "$WEB" && aws amplifygen3 backend user list --env production --query Total --output text)"
+if [[ "$users" == 0 ]]; then
+  "$ROOT/mise-tasks/user"
+fi
+
+# ---- 完了 ----
+
+URL="$(cd "$WEB" && aws amplifygen3 env get --env production --query Url --output text)"
+step "デプロイが終わりました"
+info "サイト: $URL"
+info "スマホでは、ブラウザのメニューから「ホーム画面に追加」すると、アプリのように起動できます。"
+info "資料の画面から PDF を追加すると、数十分で投稿とショート動画ができます（GPU の起動に 10 分ほどかかります）。"

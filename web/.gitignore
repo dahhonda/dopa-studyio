@@ -43,3 +43,6 @@ next-env.d.ts
 
 .secrets/
 /amplify.local.json
+
+# mise run init / deploy が作る（デプロイ先ごとに違う）
+/amplify.jsonc

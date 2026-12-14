@@ -164,7 +164,7 @@ flowchart TB
 
 - Amplify Gen 3 の組み込みサインインを使う（Cognito は使わない）。
 - メール＋パスワード＋パスキーを有効にする。スマホからはパスキーでログインする想定。
-- 自分のアカウントを作ったら、`amplify.jsonc` の `backend.auth.emailAndPassword.disableSignUp: true` で新規登録を閉じる。
+- 新規登録は `amplify.jsonc` の `backend.auth.emailAndPassword.disableSignUp: true` で閉じる。自分のアカウントは `mise run user` で作る（初回は `mise run deploy` の中で作る）。
 - `appName` を設定する。
 
 ---
@@ -361,13 +361,18 @@ draw.io 版は [step-functions-flow.drawio](step-functions-flow.drawio)。
 
 ```text
 dopa_studyio/
-├── web/          # Next.js（App Router）、amplify.jsonc、migrations/
+├── web/          # Next.js（App Router）、amplify.jsonc.example、migrations/
 ├── pipeline/     # Python（解析・生成・音声）。uv で管理
-├── infra/        # CDK（TypeScript）
+├── infra/        # CDK（TypeScript）、cdk.json.example
+├── mise.toml     # 開発とデプロイのタスク（長いものは mise-tasks/、共通の関数は scripts/lib.sh）
+├── mise-tasks/
 ├── schemas/      # JSON Schema（Web とパイプラインの契約）
 ├── samples/      # 自作のサンプル教材（記事・動作確認用）
 └── docs/
 ```
+
+- デプロイ先ごとに違う `web/amplify.jsonc`（アプリ名）と `infra/cdk.json`（バックエンドの URL・予算の通知先）はリポジトリに含めない。`mise run deploy` が、ひな形（`*.example`）から作る。
+- デプロイの手順は文章ではなくタスク（`mise run deploy`）にする。何度実行してもよいように、済んでいる手順は飛ばす。
 
 ---
 
