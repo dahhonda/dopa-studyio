@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { StatusMessage } from "@/components/StatusMessage";
 import { backend } from "@/lib/backend";
 import { pagesFromChunk } from "@/lib/excerpt";
 import type { FeedPost } from "@/lib/types";
@@ -40,8 +41,8 @@ export default function PostDetailPage() {
     })();
   }, [id]);
 
-  if (error) return <p className="p-8 text-center text-sm text-red-600">{error}</p>;
-  if (!post) return <p className="p-8 text-center text-sm text-zinc-500">読み込んでいます…</p>;
+  if (error) return <StatusMessage tone="error">{error}</StatusMessage>;
+  if (!post) return <StatusMessage>読み込んでいます…</StatusMessage>;
 
   return (
     <article className="px-4 py-3">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PostCard } from "@/components/PostCard";
+import { StatusMessage } from "@/components/StatusMessage";
 import { backend } from "@/lib/backend";
 import { rankFeed } from "@/lib/feed";
 import type { FeedPost, Reaction, ReactionKind } from "@/lib/types";
@@ -62,13 +63,13 @@ export default function TimelinePage() {
 
   const sentinel = useInfiniteScroll(() => setVisible((v) => v + PAGE_SIZE));
 
-  if (error) return <p className="p-8 text-center text-sm text-red-600">{error}</p>;
-  if (!feed) return <p className="p-8 text-center text-sm text-zinc-500">読み込んでいます…</p>;
+  if (error) return <StatusMessage tone="error">{error}</StatusMessage>;
+  if (!feed) return <StatusMessage>読み込んでいます…</StatusMessage>;
   if (feed.length === 0) {
     return (
-      <p className="p-8 text-center text-sm text-zinc-500">
+      <StatusMessage>
         まだ投稿がありません。「資料」タブから PDF を追加すると、ここに流れてきます。
-      </p>
+      </StatusMessage>
     );
   }
 

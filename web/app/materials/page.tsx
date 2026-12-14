@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { StatusMessage } from "@/components/StatusMessage";
 import { UploadButton } from "@/components/UploadButton";
 import { backend } from "@/lib/backend";
 
@@ -116,8 +117,8 @@ export default function MaterialsPage() {
         </div>
       </header>
       {error && <p className="px-4 pt-3 text-sm text-red-600">{error}</p>}
-      {materials === null && <p className="p-8 text-center text-sm text-zinc-500">読み込んでいます…</p>}
-      {materials?.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">まだ資料がありません。</p>}
+      {materials === null && <StatusMessage>読み込んでいます…</StatusMessage>}
+      {materials?.length === 0 && <StatusMessage>まだ資料がありません。</StatusMessage>}
       <ul>
         {materials?.map((m) => {
           const job = latestJob(m);

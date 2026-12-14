@@ -3,6 +3,7 @@
 import { Player, type PlayerRef } from "@remotion/player";
 import { useEffect, useRef, useState } from "react";
 import { SHORT_FPS, SHORT_HEIGHT, SHORT_WIDTH, ShortVideo, type ShortVideoProps } from "@/components/ShortVideo";
+import { StatusMessage } from "@/components/StatusMessage";
 import { backend } from "@/lib/backend";
 import type { FeedShort, Speaker } from "@/lib/types";
 
@@ -81,10 +82,10 @@ export default function VideosPage() {
     return () => observer.disconnect();
   }, [shorts]);
 
-  if (error) return <p className="p-8 text-center text-sm text-red-600">{error}</p>;
-  if (shorts === null) return <p className="p-8 text-center text-sm text-zinc-500">読み込んでいます…</p>;
+  if (error) return <StatusMessage tone="error">{error}</StatusMessage>;
+  if (shorts === null) return <StatusMessage>読み込んでいます…</StatusMessage>;
   if (shorts.length === 0) {
-    return <p className="p-8 text-center text-sm text-zinc-500">ショート動画はまだありません。資料を追加すると作られます。</p>;
+    return <StatusMessage>ショート動画はまだありません。資料を追加すると作られます。</StatusMessage>;
   }
 
   const current = shorts[Math.min(active, shorts.length - 1)];

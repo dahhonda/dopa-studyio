@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { StatusMessage } from "@/components/StatusMessage";
 import { backend } from "@/lib/backend";
 
 type State = "checking" | "signed-out" | "signed-in";
@@ -16,7 +17,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   if (state === "checking") {
-    return <p className="p-8 text-center text-sm text-zinc-500">サインインを確認しています…</p>;
+    return <StatusMessage>サインインを確認しています…</StatusMessage>;
   }
   if (state === "signed-out") {
     return <SignInForm onSignedIn={() => setState("signed-in")} />;
