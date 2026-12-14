@@ -270,8 +270,10 @@ def _vector_regions(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], bool]:
         members = [d for d in drawings if cluster.contains(d["rect"])]
         if members and not _is_background(members):
             candidates.append(cluster)
-    regions = [r for r in _merge_close(candidates, FIGURE_LABEL_MARGIN) if min(r.width, r.height) >= MIN_FIGURE_SIZE]
-    leftover = bool(candidates) and not regions
+    merged = _merge_close(candidates, FIGURE_LABEL_MARGIN)
+    regions = [r for r in merged if min(r.width, r.height) >= MIN_FIGURE_SIZE]
+    # 縦横どちらも小さい描画（アイコン・チェックボックス・小さな囲み）しかなければ、図の検出に失敗したとはみなさない
+    leftover = not regions and any(max(r.width, r.height) >= MIN_FIGURE_SIZE for r in merged)
     return [_with_labels(page, r) for r in regions], leftover
 
 
