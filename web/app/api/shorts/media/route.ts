@@ -48,12 +48,12 @@ export async function POST(request: Request) {
     await Promise.all(found.rows.map(async (row) => [row.id, await signedGetUrl(row.audio_s3_key)] as const)),
   );
 
-  // 立ち絵は assets/characters/zundamon.png のような名前で置く（拡張子は問わない）。なければ画面が代わりの絵を出す
+  // 立ち絵は assets/characters/zundamon.png のような名前の PNG で置く。なければ画面が代わりの絵を出す
   const keys = await listKeys("assets/characters/");
   const characters: Partial<Record<Speaker, string>> = {};
   for (const name of SPEAKERS) {
-    const key = keys.find((k) => k.split("/").pop()?.split(".")[0] === name);
-    if (key) characters[name] = await signedGetUrl(key);
+    const key = `assets/characters/${name}.png`;
+    if (keys.includes(key)) characters[name] = await signedGetUrl(key);
   }
 
   return Response.json({ audio, characters });
