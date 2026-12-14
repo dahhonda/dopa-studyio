@@ -90,7 +90,16 @@ class _Anchor:
 def _page_text(page: pymupdf.Page, y0: float, y1: float) -> str:
     clip = pymupdf.Rect(0, y0, page.rect.width, y1)
     lines = page.get_text("text", clip=clip, sort=True).splitlines()
-    return "\n".join(line for line in lines if not PAGE_NUMBER_LINE.match(line))
+    # ページ番号はページの上端か下端にしか来ないので、範囲がページの端を含むときだけ、その端の行を見る
+    # （本文の途中にある「404」だけの行などは消さない）
+    filled = [i for i, line in enumerate(lines) if line.strip()]
+    ends = []
+    if filled and y0 <= 0:
+        ends.append(filled[0])
+    if filled and y1 >= page.rect.height:
+        ends.append(filled[-1])
+    drop = {i for i in ends if PAGE_NUMBER_LINE.match(lines[i])}
+    return "\n".join(line for i, line in enumerate(lines) if i not in drop)
 
 
 def _anchors_from_toc(doc: pymupdf.Document) -> list[_Anchor]:

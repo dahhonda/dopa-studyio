@@ -6,7 +6,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from dopa_pipeline.parse import ScannedPdfError, parse_pdf
+from dopa_pipeline.parse import ScannedPdfError, _page_text, parse_pdf
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "samples/web-api-performance/book.md"
@@ -75,3 +75,14 @@ def test_scanned_pdf_is_rejected():
     doc.new_page().draw_rect(pymupdf.Rect(50, 50, 300, 300), fill=(0.5, 0.5, 0.5))
     with pytest.raises(ScannedPdfError):
         parse_pdf(doc.tobytes())
+
+
+def test_only_page_edges_are_checked_for_page_numbers():
+    page = pymupdf.open().new_page()
+    page.insert_text((72, 100), "HTTP status codes")
+    page.insert_text((72, 120), "404")
+    page.insert_text((72, 140), "means the resource was not found.")
+    page.insert_text((290, page.rect.height - 30), "12")
+    lines = _page_text(page, 0, page.rect.height).splitlines()
+    assert "404" in lines
+    assert "12" not in lines
