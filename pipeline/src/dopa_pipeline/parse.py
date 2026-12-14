@@ -55,7 +55,6 @@ class FigureData:
 
 @dataclass
 class ParseResult:
-    title: str | None
     author: str | None
     page_count: int
     chunks: list[ChunkData] = field(default_factory=list)
@@ -69,7 +68,6 @@ def parse_pdf(data: bytes) -> ParseResult:
         raise ScannedPdfError(f"テキストがほとんど取り出せない（{doc.page_count} ページで {total_chars} 文字）")
 
     result = ParseResult(
-        title=(doc.metadata or {}).get("title") or None,
         author=(doc.metadata or {}).get("author") or None,
         page_count=doc.page_count,
     )

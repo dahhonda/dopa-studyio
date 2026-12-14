@@ -29,7 +29,7 @@ def result():
 
 
 def test_metadata(result):
-    assert result.title == "Web API パフォーマンス設計入門"
+    assert result.author == "dopa_studyio サンプル教材"
     assert result.page_count == 12
 
 
