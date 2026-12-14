@@ -75,14 +75,15 @@ def build_audio(episode: dict, synthesize) -> tuple[bytes, list[dict], float]:
             with wave.open(io.BytesIO(synthesize(line["text"], SPEAKERS[line["speaker"]]))) as w:
                 if params is None:
                     params = w.getparams()
+                    bytes_per_second = params.framerate * params.sampwidth * params.nchannels
                     silence(LEAD_IN)
                 elif w.getparams()[:3] != params[:3]:
                     raise ValueError("VOICEVOX の出力の形式がセリフによって違う")
                 else:
                     silence(SCENE_GAP if i == 0 else LINE_GAP)
-                start = len(frames) / (params.framerate * params.sampwidth * params.nchannels)
+                start = len(frames) / bytes_per_second
                 frames.extend(w.readframes(w.getnframes()))
-                end = len(frames) / (params.framerate * params.sampwidth * params.nchannels)
+                end = len(frames) / bytes_per_second
                 timeline.append({"scene": s, "line": i, "start": round(start, 3), "end": round(end, 3)})
     silence(TAIL)
 
@@ -90,7 +91,7 @@ def build_audio(episode: dict, synthesize) -> tuple[bytes, list[dict], float]:
     with wave.open(out, "wb") as w:
         w.setparams(params)
         w.writeframes(bytes(frames))
-    duration = len(frames) / (params.framerate * params.sampwidth * params.nchannels)
+    duration = len(frames) / bytes_per_second
     return out.getvalue(), timeline, round(duration, 3)
 
 
