@@ -34,7 +34,7 @@ export default function VideosPage() {
     })();
   }, []);
 
-  // 描く範囲（見ている動画と前後）に入ったショートの音声と立ち絵の URL を、その時点で発行してもらう。
+  // 見ている動画と前後（スワイプしたらすぐ再生できるように）のショートの音声と立ち絵の URL を、その時点で発行してもらう。
   // 署名付き URL には期限があるので、まとめて最初に取らず、古くなったものは取り直す
   useEffect(() => {
     if (!shorts?.length) return;
@@ -87,47 +87,65 @@ export default function VideosPage() {
     return <p className="p-8 text-center text-sm text-zinc-500">ショート動画はまだありません。資料を追加すると作られます。</p>;
   }
 
+  const current = shorts[Math.min(active, shorts.length - 1)];
+  const url = audio[current.id];
+
   return (
-    <div ref={container} className="h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] snap-y snap-mandatory overflow-y-scroll bg-black">
+    <div ref={container} className="relative h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] snap-y snap-mandatory overflow-y-scroll bg-black">
       {shorts.map((short, i) => (
         <section key={short.id} data-index={i} className="flex h-full snap-start snap-always items-center justify-center">
-          {/* 見ている動画とその前後だけを描く（ほかは見出しだけ） */}
-          {audio[short.id] && Math.abs(i - active) <= 1 ? (
-            <ShortPlayer
-              playing={i === active}
-              inputProps={{
-                episode: short.episode,
-                timeline: short.timeline,
-                audioUrl: audio[short.id]!,
-                materialTitle: short.material_title,
-                characters,
-              }}
-              durationSeconds={short.duration_seconds}
-            />
-          ) : (
-            <p className="px-8 text-center text-lg font-bold text-white">{short.episode.title}</p>
-          )}
+          <p className="px-8 text-center text-lg font-bold text-white">{short.episode.title}</p>
         </section>
       ))}
+      {/* Player は 1 つだけ置き、見ている動画の位置に重ねて中身を差し替える。
+          ブラウザは操作の前の音声付き再生を止めるので、最初のタップで再生を許された音声をスワイプ後も使い続けるため */}
+      <div className="absolute inset-x-0 flex h-full items-center justify-center bg-black" style={{ top: `${active * 100}%` }}>
+        <ShortPlayer
+          shortId={current.id}
+          ready={Boolean(url)}
+          inputProps={{
+            episode: current.episode,
+            timeline: current.timeline,
+            audioUrl: url ?? "",
+            materialTitle: current.material_title,
+            characters,
+          }}
+          durationSeconds={current.duration_seconds}
+        />
+        {!url && (
+          <p className="absolute px-8 text-center text-sm text-white">
+            {url === null ? "この動画は再生できなくなりました" : "読み込んでいます…"}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
 
-function ShortPlayer({ inputProps, durationSeconds, playing }: { inputProps: ShortVideoProps; durationSeconds: number; playing: boolean }) {
+function ShortPlayer({
+  shortId,
+  ready,
+  inputProps,
+  durationSeconds,
+}: {
+  shortId: string;
+  ready: boolean;
+  inputProps: ShortVideoProps;
+  durationSeconds: number;
+}) {
   const player = useRef<PlayerRef>(null);
 
-  // スワイプで見ている動画になったら再生し、外れたら止めて頭に戻す。
-  // ブラウザは操作の前の音声付き再生を止めるので、最初の 1 本はタップで再生してもらう
+  // 見ている動画が変わったら頭から再生する（最初の 1 本は、ブラウザの制限でタップが要る）
   useEffect(() => {
     const p = player.current;
     if (!p) return;
-    if (playing) {
+    if (ready) {
       p.seekTo(0);
       p.play();
     } else {
       p.pause();
     }
-  }, [playing]);
+  }, [shortId, ready]);
 
   return (
     <Player

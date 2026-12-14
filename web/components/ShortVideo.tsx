@@ -45,7 +45,7 @@ export function ShortVideo({ episode, timeline, audioUrl, materialTitle, charact
 
   return (
     <AbsoluteFill style={{ background: "linear-gradient(180deg, #0f172a 0%, #1e3a8a 60%, #312e81 100%)", fontFamily: "sans-serif" }}>
-      <Html5Audio src={audioUrl} />
+      {audioUrl && <Html5Audio src={audioUrl} />}
 
       <div style={{ position: "absolute", top: 90, left: 70, right: 70, color: "#cbd5e1", fontSize: 38 }}>
         📘 {materialTitle}
