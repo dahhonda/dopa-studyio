@@ -272,7 +272,7 @@ def run_regenerate_posts(
 ) -> None:
     """表示中の世代の知識項目はそのままに、投稿だけを書き直す（投稿のプロンプトを調整するとき用）。
 
-    世代は切り替えない。対象の知識項目の投稿だけを消して、同じ世代の投稿として書き直す。
+    世代は切り替えない。投稿を書き直せた知識項目の投稿だけを消して、同じ世代の投稿として書き直す。
     """
     material = load_material(api, material_id)
     generation_id = material.get("current_generation_id")
@@ -288,8 +288,8 @@ def run_regenerate_posts(
         items = [(k, chunks[k["chunk_id"]]) for k in knowledge if k["chunk_id"] in chunks]
 
         post_rows = _write_posts(llm, material["title"], items, job, generation_id)
-        if items:
-            ids = ",".join(k["id"] for k, _ in items)
+        if post_rows:
+            ids = ",".join(sorted({row["knowledge_item_id"] for row in post_rows}))
             api.delete("posts", {"knowledge_item_id": f"in.({ids})"})
         api.insert("posts", post_rows)
         job.progress(len(items), phase="done")

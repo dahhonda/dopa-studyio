@@ -65,7 +65,10 @@ def write_shorts(llm: Llm, title: str, items: list[tuple[Row, Row]], job: Job, g
 
 
 def run_regenerate_shorts(api: DataApi, llm: Llm, material_id: str) -> None:
-    """表示中の世代の知識項目から、ショートの台本だけを書き直す（音声は消えるので、あとで dopa tts を流す）。"""
+    """表示中の世代の知識項目から、ショートの台本だけを書き直す。
+
+    台本を書き直せた知識項目のショートだけを置き換える。書き直した分の音声は消えるので、あとで dopa tts を流す。
+    """
     material = load_material(api, material_id)
     generation_id = material.get("current_generation_id")
     if not generation_id:
@@ -79,7 +82,9 @@ def run_regenerate_shorts(api: DataApi, llm: Llm, material_id: str) -> None:
         )
         items = sorted(((k, chunks[k["chunk_id"]]) for k in knowledge), key=lambda kc: kc[1]["seq"])
         rows = write_shorts(llm, material["title"], items, job, generation_id)
-        api.delete("shorts", {"material_id": f"eq.{material_id}"})
+        if rows:
+            ids = ",".join(sorted({row["knowledge_item_id"] for row in rows}))
+            api.delete("shorts", {"material_id": f"eq.{material_id}", "knowledge_item_id": f"in.({ids})"})
         api.insert("shorts", rows)
         job.progress(len(rows), phase="done")
         print(f"ショートの台本 {len(rows)} 本を書き直した")
