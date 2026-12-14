@@ -91,7 +91,7 @@
 
 - PDF を選ぶと、ブラウザから S3 へ署名付き URL で直接アップロードする。
 - 資料ごとにジョブの状態（解析中 / GPU 起動待ち / 生成中 n/m 件 / 音声生成中 / 完了 / 失敗）を表示する。画面は数秒おきに DB を確認して更新する。
-- 削除すると、その資料の PDF・チャンク・図・知識項目・投稿・操作履歴をまとめて消す。
+- 削除すると、その資料のチャンク・図・知識項目・投稿・ショート・操作履歴（DB の行）をまとめて消す。S3 の PDF・図・音声は v1 では残す。
 - 再生成すると、生成物を置き換える（古い投稿に付いていた操作履歴は引き継がない）。
 
 ---
@@ -185,9 +185,9 @@ flowchart TB
 | `posts` | id, material_id, knowledge_item_id, style(`surprise`/`question`/`tips`/`quiz`), body, detail, quiz(jsonb), page_refs, generation_id, created_at | `detail` は事前に生成しておく詳しい解説 |
 | `post_reactions` | id, post_id, kind(`like`/`bookmark`/`not_interested`), created_at | (post_id, kind) で一意 |
 | `post_impressions` | id, post_id, shown_at, dwell_ms, expanded | 暗黙の行動ログ。v1 では既読の判定にだけ使う（投稿ごとにまとめたビュー `seen_posts` を読む） |
-| `shorts` | id, material_id, knowledge_item_id, episode(jsonb), audio_s3_key, duration_ms, status | 「できれば」の範囲 |
+| `shorts` | id, material_id, knowledge_item_id, generation_id, episode(jsonb), audio_s3_key, timeline(jsonb), duration_seconds | 「できれば」の範囲 |
 
-- 削除は `materials` からの `ON DELETE CASCADE` で一括削除する。S3 のオブジェクトは削除用のサーバールートで `materials/{material_id}/` 配下をまとめて消す。
+- 削除は `materials` からの `ON DELETE CASCADE` で一括削除する。S3 のオブジェクトは v1 では消さない（ブラウザからは S3 を消せない）。
 - 再生成は `generation_id` を新しくして生成し直し、完了したら古い世代を削除する。
 
 ### 6.2 S3 レイアウト
