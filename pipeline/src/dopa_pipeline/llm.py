@@ -5,6 +5,9 @@ DOPA_LLM_MODEL     既定は gemma4:26b-a4b
 DOPA_LLM_BACKEND   ollama / vllm（thinking を無効にする方法が違う）
 DOPA_LLM_WAIT_SECONDS  LLM のサーバーが応答するまで待つ上限（既定 0 = 待たない）。クラウドでは、同じタスクの
                        vLLM がモデルを読み込み終わるまで待つ
+DOPA_LLM_MAX_TOKENS / DOPA_LLM_FREQUENCY_PENALTY  生成の上限トークン数と繰り返しの抑制（既定値は Llm.from_env）
+DOPA_LLM_API_KEY   API キー（ローカルの Ollama と vLLM では要らない）
+DOPA_LLM_CONCURRENCY  LLM を並列に呼ぶ数（読むのは generate_step.CONCURRENCY）
 """
 
 import json
