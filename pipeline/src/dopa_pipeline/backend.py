@@ -15,7 +15,7 @@ import botocore.session
 import httpx
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
-from botocore.credentials import Credentials, ReadOnlyCredentials
+from botocore.credentials import Credentials
 
 SIGNING_SERVICE = "amplifygen3"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -62,9 +62,7 @@ def _chunk_rows(rows: list[Row]) -> Iterator[list[Row]]:
 
 
 class DataApi:
-    def __init__(
-        self, base_url: str, region: str, credentials: ReadOnlyCredentials, client: httpx.Client | None = None
-    ):
+    def __init__(self, base_url: str, region: str, credentials: Credentials, client: httpx.Client | None = None):
         self.base_url = base_url.rstrip("/")
         self.region = region
         self.credentials = credentials
@@ -75,13 +73,14 @@ class DataApi:
         base_url = os.environ["AMPLIFY_BACKEND_URL"]
         if urlsplit(base_url).hostname in LOCAL_HOSTS:
             # ローカルスタックは署名の有無しか見ない
-            credentials = Credentials("LOCALDEVPLACEHOLDER", "local-dev-placeholder").get_frozen_credentials()
+            credentials = Credentials("LOCALDEVPLACEHOLDER", "local-dev-placeholder")
             region = "us-east-1"
         else:
+            # 一時的な認証情報は期限が来ると更新されるので、固定せずに署名のたびに取り出す
             found = botocore.session.get_session().get_credentials()
             if found is None:
                 raise RuntimeError("AWS の認証情報が見つからない")
-            credentials = found.get_frozen_credentials()
+            credentials = found
             region = os.environ["AWS_REGION"]
         return cls(base_url, region, credentials)
 
@@ -98,7 +97,7 @@ class DataApi:
             headers["Prefer"] = prefer
         for attempt in range(MAX_RETRIES):
             aws_request = AWSRequest(method=method, url=url, data=data, headers=headers)
-            SigV4Auth(self.credentials, SIGNING_SERVICE, self.region).add_auth(aws_request)
+            SigV4Auth(self.credentials.get_frozen_credentials(), SIGNING_SERVICE, self.region).add_auth(aws_request)
             response = self.client.request(method, url, content=data or None, headers=dict(aws_request.headers.items()))
             if response.status_code != 503 or attempt == MAX_RETRIES - 1:
                 break
