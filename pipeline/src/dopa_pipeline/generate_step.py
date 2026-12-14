@@ -101,8 +101,9 @@ def _check_styles(styles: list[str]) -> Callable[[PostGeneration], None]:
     return validate
 
 
-# 選択肢の先頭に付いた番号（「A)」「Ｂ．」「1.」「(c)」など）。画面が A. B. … を付けるので取り除く
-CHOICE_LABEL = re.compile(r"^\s*[\(（]?(?:[A-Da-dＡ-Ｄａ-ｄ]|[1-4１-４])[\)）\.．:：、]\s*")
+# 選択肢の先頭に付いた番号（「A)」「Ｂ．」「1.」「(c)」など）。画面が A. B. … を付けるので取り除く。
+# 区切りの直後に数字が続くもの（「1.5 秒」「3:1 の比率」）は番号ではなく数値なので残す
+CHOICE_LABEL = re.compile(r"^\s*[\(（]?(?:[A-Da-dＡ-Ｄａ-ｄ]|[1-4１-４])[\)）\.．:：、](?![0-9０-９])\s*")
 
 
 def saved_quiz(post: Post) -> dict | None:

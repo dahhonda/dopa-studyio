@@ -90,6 +90,11 @@ def test_choice_labels_are_removed():
     assert saved_quiz(_post("quiz", quiz))["choices"] == ["甲", "乙", "丙", "丁"]
 
 
+def test_numeric_choices_are_kept():
+    quiz = {**QUIZ, "choices": ["1.5 秒", "3:1 の比率", "4、5 回", "１．５秒"]}
+    assert saved_quiz(_post("quiz", quiz))["choices"] == quiz["choices"]
+
+
 def test_quiz_body_must_not_list_the_choices():
     body = "どれが正しい？ A) 甲を選ぶ B) 乙を選ぶ のどちらだろうか。考えてみよう。" + "。" * 20
     post = _post("quiz", {**QUIZ, "choices": ["A) 甲を選ぶ", "B) 乙を選ぶ"]}).model_copy(update={"body": body})
