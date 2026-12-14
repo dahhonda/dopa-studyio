@@ -35,7 +35,7 @@ export function ShortVideo({ episode, timeline, audioUrl, materialTitle, charact
   const entry = timeline[index];
   const scene = episode.scenes[entry?.scene ?? 0];
   const line = scene?.lines[entry?.line ?? 0];
-  const speaking = entry && t <= entry.end ? line?.speaker : undefined;
+  const speaking = entry && entry.start <= t && t <= entry.end ? line?.speaker : undefined;
 
   // シーンが変わったときに見出しを弾ませる
   const sceneStart = timeline.find((e) => e.scene === entry?.scene)?.start ?? 0;
