@@ -87,8 +87,8 @@ export default function MaterialsPage() {
       if (cancelled) return;
       if (error) console.error(error);
       else setMaterials(data as Material[]);
-      // 処理中の資料があるあいだだけ、数秒おきに読み直す
-      if ((data as Material[] | null)?.some(processing)) {
+      // 処理中の資料があるあいだと、読み込みに失敗したときは、数秒おきに読み直す
+      if (error || (data as Material[]).some(processing)) {
         timer = setTimeout(load, POLL_MS);
       }
     };
