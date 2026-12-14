@@ -120,7 +120,7 @@ export default function MaterialsPage() {
                   {job?.status === "running" && job.phase && `：${PHASE_LABEL[job.phase] ?? job.phase}`}
                   {job?.status === "running" && job.progress_total ? `（${job.progress_done} / ${job.progress_total}）` : ""}
                 </p>
-                {m.status === "failed" && job?.error && <p className="mt-1 text-xs text-red-600">{job.error}</p>}
+                {job?.status === "failed" && job.error && <p className="mt-1 text-xs text-red-600">{job.error}</p>}
               </div>
               <button
                 type="button"
