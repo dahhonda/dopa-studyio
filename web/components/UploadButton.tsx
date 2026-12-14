@@ -19,7 +19,9 @@ export function UploadButton({ onUploaded }: { onUploaded: () => void }) {
 
   const upload = async (file: File) => {
     setError(null);
-    if (file.type !== "application/pdf") return setError("PDF を選んでください。");
+    // 端末によっては MIME 型が空や別の値になるので、拡張子でも判断する
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (!isPdf) return setError("PDF を選んでください。");
     if (file.size > MAX_BYTES) return setError("ファイルが大きすぎます（200MB まで）。");
 
     setBusy(true);
@@ -69,7 +71,7 @@ export function UploadButton({ onUploaded }: { onUploaded: () => void }) {
       <input
         ref={input}
         type="file"
-        accept="application/pdf"
+        accept="application/pdf,.pdf"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
