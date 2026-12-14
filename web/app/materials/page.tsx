@@ -46,13 +46,21 @@ const PHASE_LABEL: Record<string, string> = {
 };
 
 const POLL_MS = 5000;
+// アップロード中のまま、これだけたっても解析が始まらない資料は、処理中とみなさない（PDF の転送が途中で終わったなど）。
+// PUT 用の署名付き URL の有効期限と、大きな PDF の転送時間に余裕を持たせた長さ
+const STALLED_UPLOAD_MS = 30 * 60 * 1000;
 
 function latestJob(m: Material): Job | undefined {
   return [...m.jobs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 }
 
+function stalledUpload(m: Material): boolean {
+  return m.status === "uploading" && Date.now() - Date.parse(m.created_at) > STALLED_UPLOAD_MS;
+}
+
 /** 処理中か。資料が「完了」になったあとも、ショートの音声の合成が続くことがある */
 function processing(m: Material): boolean {
+  if (stalledUpload(m)) return false;
   return (m.status !== "ready" && m.status !== "failed") || latestJob(m)?.status === "running";
 }
 
@@ -122,7 +130,7 @@ export default function MaterialsPage() {
                   {[m.author, m.page_count && `${m.page_count} ページ`].filter(Boolean).join("・")}
                 </p>
                 <p className={`mt-1 text-sm ${m.status === "failed" ? "text-red-600" : ""}`}>
-                  {STATUS_LABEL[m.status]}
+                  {stalledUpload(m) ? "処理が始まっていません" : STATUS_LABEL[m.status]}
                   {job?.status === "running" && job.phase && `：${PHASE_LABEL[job.phase] ?? job.phase}`}
                   {job?.status === "running" && job.progress_total ? `（${job.progress_done} / ${job.progress_total}）` : ""}
                 </p>
