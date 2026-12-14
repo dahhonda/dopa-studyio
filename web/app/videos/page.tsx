@@ -8,12 +8,15 @@ import type { FeedShort, Speaker } from "@/lib/types";
 
 type Media = { audio: Record<string, string>; characters: Partial<Record<Speaker, string>> };
 
-/** 一度に URL を発行してもらう本数（サーバー側の上限と同じ） */
-const MEDIA_BATCH = 100;
+/** 音声の署名付き URL を取り直すまでの時間（URL の有効期限より十分短くする） */
+const REFRESH_MS = 30 * 60 * 1000;
 
 export default function VideosPage() {
   const [shorts, setShorts] = useState<FeedShort[] | null>(null);
-  const [media, setMedia] = useState<Media | null>(null);
+  // ショートごとの音声の URL（null は、もう再生できない＝表示する世代から外れたなど）
+  const [audio, setAudio] = useState<Record<string, string | null>>({});
+  const [characters, setCharacters] = useState<Media["characters"]>({});
+  const fetchedAt = useRef(new Map<string, number>());
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const container = useRef<HTMLDivElement>(null);
@@ -27,26 +30,40 @@ export default function VideosPage() {
         .order("importance", { ascending: false })
         .order("created_at", { ascending: false });
       if (selectError) return setError(selectError.message);
-      const rows = data as FeedShort[];
-      setShorts(rows);
-      if (rows.length === 0) return;
+      setShorts(data as FeedShort[]);
+    })();
+  }, []);
 
-      const token = (await client.auth.getSession()).data.session?.access_token;
-      const merged: Media = { audio: {}, characters: {} };
-      for (let i = 0; i < rows.length; i += MEDIA_BATCH) {
+  // 描く範囲（見ている動画と前後）に入ったショートの音声と立ち絵の URL を、その時点で発行してもらう。
+  // 署名付き URL には期限があるので、まとめて最初に取らず、古くなったものは取り直す
+  useEffect(() => {
+    if (!shorts?.length) return;
+    const now = Date.now();
+    const ids = shorts
+      .slice(Math.max(0, active - 1), active + 2)
+      .map((s) => s.id)
+      .filter((id) => now - (fetchedAt.current.get(id) ?? 0) > REFRESH_MS);
+    if (ids.length === 0) return;
+    for (const id of ids) fetchedAt.current.set(id, now);
+    void (async () => {
+      try {
+        const token = (await backend().auth.getSession()).data.session?.access_token;
         const response = await fetch("/api/shorts/media", {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: JSON.stringify({ ids: rows.slice(i, i + MEDIA_BATCH).map((s) => s.id) }),
+          body: JSON.stringify({ ids }),
         });
         const body = (await response.json()) as Media & { error?: string };
-        if (!response.ok) return setError(body.error ?? `音声の URL を取得できませんでした（${response.status}）`);
-        Object.assign(merged.audio, body.audio);
-        merged.characters = body.characters;
+        if (!response.ok) throw new Error(body.error ?? `音声の URL を取得できませんでした（${response.status}）`);
+        setAudio((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, body.audio[id] ?? null])) }));
+        setCharacters(body.characters);
+      } catch (e) {
+        for (const id of ids) fetchedAt.current.delete(id);
+        console.error(e);
+        setError(e instanceof Error ? e.message : "音声の URL を取得できませんでした");
       }
-      setMedia(merged);
     })();
-  }, []);
+  }, [shorts, active]);
 
   // 画面の大半に入っている動画を「いま見ている動画」にする
   useEffect(() => {
@@ -75,15 +92,15 @@ export default function VideosPage() {
       {shorts.map((short, i) => (
         <section key={short.id} data-index={i} className="flex h-full snap-start snap-always items-center justify-center">
           {/* 見ている動画とその前後だけを描く（ほかは見出しだけ） */}
-          {media && Math.abs(i - active) <= 1 ? (
+          {audio[short.id] && Math.abs(i - active) <= 1 ? (
             <ShortPlayer
               playing={i === active}
               inputProps={{
                 episode: short.episode,
                 timeline: short.timeline,
-                audioUrl: media.audio[short.id],
+                audioUrl: audio[short.id]!,
                 materialTitle: short.material_title,
-                characters: media.characters,
+                characters,
               }}
               durationSeconds={short.duration_seconds}
             />
