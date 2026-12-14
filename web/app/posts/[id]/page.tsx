@@ -28,11 +28,15 @@ export default function PostDetailPage() {
       setPost(found);
       void db.from("post_impressions").insert({ post_id: found.id, dwell_ms: 0, expanded: true });
 
-      const item = await db.from("knowledge_items").select("chunk_id").eq("id", found.knowledge_item_id).single();
-      if (item.error) return;
-      const chunk = await db.from("chunks").select("toc_path, text").eq("id", item.data.chunk_id).single();
-      if (chunk.error) return;
-      setExcerpt({ tocPath: chunk.data.toc_path, pages: pagesFromChunk(chunk.data.text, found.page_refs) });
+      // 知識項目の元になったチャンク（原文抜粋）を、知識項目に埋め込んで 1 回で取る
+      const item = await db
+        .from("knowledge_items")
+        .select("chunks(toc_path, text)")
+        .eq("id", found.knowledge_item_id)
+        .single();
+      const chunk = item.data?.chunks as { toc_path: string[]; text: string } | null | undefined;
+      if (item.error || !chunk) return;
+      setExcerpt({ tocPath: chunk.toc_path, pages: pagesFromChunk(chunk.text, found.page_refs) });
     })();
   }, [id]);
 
