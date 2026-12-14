@@ -102,6 +102,12 @@ def test_quiz_body_must_not_list_the_choices():
         _check_styles(["quiz"])(_generation(post))
 
 
+def test_quiz_body_may_mention_short_choices():
+    body = "TCP と UDP、再送するのはどっち？ 通信の信頼性を思い出してみよう。"
+    post = _post("quiz", {**QUIZ, "choices": ["TCP", "UDP"], "answer_index": 0}).model_copy(update={"body": body})
+    _check_styles(["quiz"])(_generation(post))
+
+
 def test_technical_terms_and_code_are_not_copies():
     source = "〔p.4〕\nこれを coordinated omission（協調的な欠落）と呼ぶ。\nSELECT * FROM authors WHERE id = ?;"
     check_post_text("負荷試験で起きる coordinated omission（協調的な欠落）に注意しよう。", source)

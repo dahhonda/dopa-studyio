@@ -94,8 +94,9 @@ def _check_styles(styles: list[str]) -> Callable[[PostGeneration], None]:
             if post.quiz is not None and post.quiz.answer_index >= len(post.quiz.choices):
                 raise ValueError("answer_index が choices の範囲外")
             if post.style == "quiz" and post.quiz is not None:
-                in_body = [c.root for c in post.quiz.choices if CHOICE_LABEL.sub("", c.root) in post.body]
-                if len(in_body) >= 2:
+                # 「A) 甲 B) 乙」のように、番号付きで並べたものだけを数える（本文が短い用語に触れるのは問題にしない）
+                labeled = [LABEL + re.escape(CHOICE_LABEL.sub("", c.root)) for c in post.quiz.choices]
+                if sum(bool(re.search(pattern, post.body)) for pattern in labeled) >= 2:
                     raise ValueError("クイズの本文に選択肢が書かれている（選択肢は画面が quiz から表示する）")
 
     return validate
@@ -103,7 +104,8 @@ def _check_styles(styles: list[str]) -> Callable[[PostGeneration], None]:
 
 # 選択肢の先頭に付いた番号（「A)」「Ｂ．」「1.」「(c)」など）。画面が A. B. … を付けるので取り除く。
 # 区切りの直後に数字が続くもの（「1.5 秒」「3:1 の比率」）は番号ではなく数値なので残す
-CHOICE_LABEL = re.compile(r"^\s*[\(（]?(?:[A-Da-dＡ-Ｄａ-ｄ]|[1-4１-４])[\)）\.．:：、](?![0-9０-９])\s*")
+LABEL = r"[\(（]?(?:[A-Da-dＡ-Ｄａ-ｄ]|[1-4１-４])[\)）\.．:：、](?![0-9０-９])\s*"
+CHOICE_LABEL = re.compile(r"^\s*" + LABEL)
 
 
 def saved_quiz(post: Post) -> dict | None:
