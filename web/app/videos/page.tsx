@@ -21,6 +21,8 @@ export default function VideosPage() {
   const fetchedAt = useRef(new Map<string, number>());
   const charactersFetchedAt = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  // 音声の URL を取れなかった理由。画面全体のエラーにはせず、スワイプすれば取り直す
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const container = useRef<HTMLDivElement>(null);
 
@@ -57,6 +59,7 @@ export default function VideosPage() {
       for (const id of ids) delete next[id];
       return next;
     });
+    setMediaError(null);
     void (async () => {
       try {
         const token = (await backend().auth.getSession()).data.session?.access_token;
@@ -76,7 +79,7 @@ export default function VideosPage() {
       } catch (e) {
         for (const id of ids) fetchedAt.current.delete(id);
         console.error(e);
-        setError(e instanceof Error ? e.message : "音声の URL を取得できませんでした");
+        setMediaError(e instanceof Error ? e.message : "音声の URL を取得できませんでした");
       }
     })();
   }, [shorts, active]);
@@ -130,7 +133,7 @@ export default function VideosPage() {
         />
         {!url && (
           <p className="absolute px-8 text-center text-sm text-white">
-            {url === null ? "この動画は再生できなくなりました" : "読み込んでいます…"}
+            {url === null ? "この動画は再生できなくなりました" : (mediaError ?? "読み込んでいます…")}
           </p>
         )}
       </div>
