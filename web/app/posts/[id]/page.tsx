@@ -64,19 +64,21 @@ export default function PostDetailPage() {
         <h2 className="font-bold">
           原典：{post.material_title}・p.{post.page_refs.join(", ")}
         </h2>
+        {/* 原文は長いので、読みたいときだけ開く */}
         {excerpt && (
-          <>
-            <p className="mt-1 text-xs text-zinc-500">{excerpt.tocPath.join(" > ")}</p>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-sky-600">原文を表示</summary>
+            <p className="mt-2 text-xs text-zinc-500">{excerpt.tocPath.join(" > ")}</p>
             {excerpt.pages.map(({ page, text }) => (
               <div key={page} className="mt-3">
                 <p className="text-xs font-bold text-zinc-500">p.{page}</p>
                 <p className="mt-1 whitespace-pre-wrap leading-relaxed">{text}</p>
               </div>
             ))}
-          </>
+          </details>
         )}
         <p className="mt-3 text-xs text-zinc-500">
-          投稿と解説は LLM が原典をもとに書いたものです。正確さはこの原文と照らし合わせて確かめてください。
+          投稿と解説は LLM が原典をもとに書いたものです。正確さは原文と照らし合わせて確かめてください。
         </p>
       </section>
     </article>
