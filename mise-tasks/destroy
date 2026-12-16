@@ -4,14 +4,17 @@ source "$(dirname "$0")/../scripts/lib.sh"
 
 require_aws
 APP="$(app_name)"
-BUCKET="$(stack_output BucketName)"
+# バケットは、CloudFormation が付けるタグから探す（スタックを消したあとに中断して、もう一度実行したときも見つかる）
+BUCKETS="$(aws resourcegroupstaggingapi get-resources --resource-type-filters s3 \
+  --tag-filters "Key=aws:cloudformation:stack-name,Values=$STACK" \
+  --query 'ResourceTagMappingList[].ResourceARN' --output text | tr '\t' '\n' | sed 's/^arn:aws:s3::://')"
 
 step "消すもの"
 info "- Amplify のアプリ ${APP}（サイト、データベース、サインインのユーザー、生成した投稿など）"
 info "- 処理基盤のスタック ${STACK}（Step Functions、ECS、Lambda、VPC など）"
-if [[ -n "$BUCKET" ]]; then
-  info "- S3 バケット $BUCKET と中身（アップロードした PDF、音声、モデルの重み）"
-fi
+for bucket in $BUCKETS; do
+  info "- S3 バケット $bucket と中身（アップロードした PDF、音声、モデルの重み）"
+done
 info "CDK の bootstrap のスタック（CDKToolkit）は、ほかの CDK のプロジェクトも使うので残します。"
 read -r -p "消すなら、アプリ名（${APP}）を入力してください: " answer
 [[ "$answer" == "$APP" ]] || die "入力がアプリ名と違うので、やめました"
@@ -22,11 +25,13 @@ if aws cloudformation describe-stacks --stack-name "$STACK" >/dev/null 2>&1; the
   aws cloudformation wait stack-delete-complete --stack-name "$STACK"
 fi
 # バケットは、スタックを消してもデータが残る設定（RETAIN）にしているので、ここで中身ごと消す
-if [[ -n "$BUCKET" ]] && aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
-  step "バケットを消す"
-  aws s3 rb "s3://$BUCKET" --force >/dev/null
-  info "$BUCKET を消しました"
-fi
+for bucket in $BUCKETS; do
+  if aws s3api head-bucket --bucket "$bucket" >/dev/null 2>&1; then
+    step "バケット $bucket を消す"
+    aws s3 rb "s3://$bucket" --force >/dev/null
+    info "$bucket を消しました"
+  fi
+done
 
 if (cd "$WEB" && aws amplifygen3 app get --app "$APP" >/dev/null 2>&1); then
   step "Amplify のアプリを消す"
