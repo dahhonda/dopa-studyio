@@ -10,7 +10,7 @@ import type { FeedShort, Speaker } from "@/lib/types";
 
 type Media = { audio: Record<string, string>; characters: Partial<Record<Speaker, string>> };
 
-/** 音声の署名付き URL を取り直すまでの時間（URL の有効期限より十分短くする） */
+/** 音声と立ち絵の署名付き URL を取り直すまでの時間（URL の有効期限より十分短くする） */
 const REFRESH_MS = 30 * 60 * 1000;
 
 export default function VideosPage() {
@@ -19,6 +19,7 @@ export default function VideosPage() {
   const [audio, setAudio] = useState<Record<string, string | null>>({});
   const [characters, setCharacters] = useState<Media["characters"]>({});
   const fetchedAt = useRef(new Map<string, number>());
+  const charactersFetchedAt = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const container = useRef<HTMLDivElement>(null);
@@ -67,7 +68,11 @@ export default function VideosPage() {
         const body = (await response.json()) as Media & { error?: string };
         if (!response.ok) throw new Error(body.error ?? `音声の URL を取得できませんでした（${response.status}）`);
         setAudio((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, body.audio[id] ?? null])) }));
-        setCharacters(body.characters);
+        // 立ち絵の URL は毎回署名し直されて文字列が変わるので、古くなったときだけ差し替える（画像を取り直させない）
+        if (now - charactersFetchedAt.current > REFRESH_MS) {
+          charactersFetchedAt.current = now;
+          setCharacters(body.characters);
+        }
       } catch (e) {
         for (const id of ids) fetchedAt.current.delete(id);
         console.error(e);
