@@ -10,7 +10,7 @@ fi
 step "Amplify のアプリ名を決める"
 info "アプリ名はサイトの URL（https://<アプリ名>.amplify.app）になり、あとから変えられません。"
 info "小文字の英字・数字・ハイフンで、40 文字まで。"
-default="dopa-studyio-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)"
+default="dopa-studyio-$(head -c 3 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 while true; do
   read -r -p "アプリ名 [$default]: " name
   name="${name:-$default}"
