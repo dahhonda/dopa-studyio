@@ -6,8 +6,8 @@ import { fetchAsUser } from "@/lib/server/user-backend";
 import { SPEAKERS, type Speaker } from "@/lib/types";
 
 // 動画画面が使う、ショートの音声と立ち絵の署名付き URL を発行する。
-// 音声は呼び出した本人のショートのものだけ（RLS で確かめる）。立ち絵は S3 の assets/characters/ に利用者が置く
-// （VOICEVOX の立ち絵には別の利用条件があるので、リポジトリには含めない）。
+// 音声は呼び出した本人のショートのものだけ（RLS で確かめる）。立ち絵は S3 の assets/characters/ にある
+// （作者の利用規約があるのでリポジトリには含めず、mise run characters が置く）。
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_IDS = 100;

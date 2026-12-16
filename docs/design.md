@@ -200,7 +200,7 @@ s3://<bucket>/
 │   ├── figures/{figure_id}.preview.png     # ベクター図の表示・LLM 用プレビュー
 │   └── shorts/{short_id}/audio.wav
 ├── models/{model_name}/                    # LLM の重み
-└── assets/characters/                      # 立ち絵（利用者が自分で配置する）
+└── assets/characters/                      # 立ち絵（mise run characters が置く。§9）
 ```
 
 バケットは非公開。ブラウザからは署名付き URL でしかアクセスさせない。
