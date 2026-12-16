@@ -96,9 +96,18 @@ fi
 # ---- Web とバケットをつなぐ ----
 
 step "Web（Amplify）からバケットを使えるようにする"
-if (cd "$WEB" && aws amplifygen3 integration get --name storage >/dev/null 2>&1); then
+if ! storage="$(cd "$WEB" && aws amplifygen3 integration get --name storage 2>/dev/null)"; then
+  storage="" # まだつないでいない
+elif grep -qF "$BUCKET" <<<"$storage"; then
   info "つないであります"
 else
+  # スタックを作り直すとバケットの名前が変わるので、前のバケットにつないだ統合は外して作り直す
+  info "前のバケットにつないであるので、つなぎ直します"
+  (cd "$WEB" && aws amplifygen3 integration disconnect --name storage -e production)
+  (cd "$WEB" && aws amplifygen3 integration delete --name storage --yes)
+  storage=""
+fi
+if [[ -z "$storage" ]]; then
   (cd "$WEB" && aws amplifygen3 integration connect s3 --name storage --id "$BUCKET" --env production)
   # つないだ設定は次のデプロイから効く
   deploy_web
