@@ -276,7 +276,7 @@ export class DopaStack extends Stack {
         }),
       });
 
-    const markFailed = setStatus("MarkFailed", "failed", "{% $string($states.input) %}").next(
+    const markFailed = setStatus("MarkFailed", "failed", "{% $states.input %}").next(
       new sfn.Fail(this, "Failed"),
     );
 

@@ -38,24 +38,17 @@ def _call(method: str, path: str, body: object | None = None) -> object:
     return json.loads(text) if text else None
 
 
-def _parse_error(error: object) -> tuple[str, bool]:
+def _parse_error(error: dict) -> tuple[str, bool]:
     """Catch から渡った {"Error", "Cause"} を、(人が読む理由, タスクが起動する前に失敗したか) にする。
 
     ECS のタスクの失敗では、Cause は runTask の結果の JSON で、停止の理由（StoppedReason）がある。
     """
-    text = str(error or "")
     try:
-        parsed = json.loads(text)
+        task = json.loads(error.get("Cause") or "{}")
     except ValueError:
-        return text or "パイプラインのタスクが異常終了した", False
-    if isinstance(parsed, dict) and "Error" in parsed:
-        try:
-            task = json.loads(parsed.get("Cause") or "{}")
-        except ValueError:
-            task = {}
-        reason = task.get("StoppedReason") if isinstance(task, dict) else None
-        return reason or f"{parsed['Error']}: {parsed.get('Cause')}", True
-    return text, False
+        task = {}
+    reason = task.get("StoppedReason") if isinstance(task, dict) else None
+    return reason or f"{error.get('Error')}: {error.get('Cause')}", True
 
 
 def handler(event: dict, _context: object) -> dict:
@@ -72,7 +65,7 @@ def handler(event: dict, _context: object) -> dict:
         # 前の生成の投稿が表示されているなら、資料は使えるので ready に戻す（パイプラインと同じ扱い）
         if rows[0].get("current_generation_id"):
             status = "ready"
-        error, before_start = _parse_error(event.get("error"))
+        error, before_start = _parse_error(event.get("error") or {})
         error = error[:2000]
         running = _call("GET", f"jobs?material_id=eq.{material_id}&status=eq.running&select=id")
         if running:
