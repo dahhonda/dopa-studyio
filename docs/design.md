@@ -345,8 +345,8 @@ draw.io 版は [step-functions-flow.drawio](step-functions-flow.drawio)。
 
 | 対象 | 環境 | デプロイ方法 |
 |---|---|---|
-| Amplify Gen 3 | `production` とローカルスタック（Docker） | `main` への push で自動デプロイ（Git 連携） |
-| CDK スタック | 1 つ | ローカルから `cdk deploy` |
+| Amplify Gen 3 | `production` とローカルスタック（Docker） | ローカルから `mise run deploy`（`aws amplifygen3 deploy` を呼ぶ） |
+| CDK スタック | 1 つ | ローカルから `mise run deploy`（`cdk deploy` を呼ぶ） |
 
 ### 10.2 コストの安全装置
 
@@ -411,7 +411,7 @@ dopa_studyio/
 | 容量不足 | 2026-12-13 の実測では、在庫のない AZ（ap-northeast-1a）に当たると、別の AZ を探さずに数秒でタスクが失敗した（`TaskFailedToStart`、`InsufficientInstanceCapacity`）。長く PROVISIONING のまま止まる場合もあるとされる | サブネットを 3 つの AZ に置き、起動の失敗は Step Functions で間隔を広げながら 6 回（合計約 10 分）起動し直す。止まったままのときは生成ステップのタイムアウトで打ち切る。それでも失敗したら、停止の理由をジョブのエラーとして資料管理画面に出す |
 | 生成速度 | 実在の書籍 1 冊分の時間は未計測 | サンプル教材では約 3 分（ローカルの Ollama の約 3 倍速い）。実在の書籍で計測する |
 | ホストのメモリ | g6.xlarge のメモリは 16GB でぎりぎり | CPU オフロードは使わない。Run:ai Model Streamer の読み込みバッファを 4GiB に制限する |
-| GPU のクォータ | 新しいアカウントでは、G 系インスタンスのオンデマンドの vCPU 上限が 0 のことがある | デプロイ前に Service Quotas の「Running On-Demand G and VT instances」が 4 以上かを確かめる |
+| GPU のクォータ | 新しいアカウントでは、G 系インスタンスのオンデマンドの vCPU 上限が 0 のことがある | デプロイ前に Service Quotas の「Running On-Demand G and VT instances」が 8 以上かを確かめる（候補のうち最大の g6.2xlarge・g5.2xlarge が 8 vCPU） |
 | ~~インスタンスのパブリック IP~~ | ~~Managed Instances がパブリックサブネットでパブリック IP を付けるか~~ | **解決済み**（2026-12-13）。NAT なしのパブリックサブネットで、ECS への登録・Docker Hub からの pull・Data API の呼び出しができた |
 | ~~host ネットワークのタスクロール~~ | ~~host ネットワークのタスクから、タスクロールの認証情報が取れるか~~ | **解決済み**（2026-12-13）。vLLM は S3 から重みを読め、ワーカーは S3 と Data API に書き込めた |
 | vLLM での空白の暴走 | vLLM の構造化出力では、投稿の生成で空白の暴走が残っている（2026-12-13 の実測で 56 回中 5 回。ローカルの Ollama では 0 回） | ストリーミングで打ち切って作り直しているので、結果には影響しない。実在の書籍で頻度を見て、多ければ原因を調べる |
