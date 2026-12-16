@@ -42,7 +42,10 @@ require_docker() {
 # web/amplify.jsonc のアプリ名
 app_name() {
   [[ -f "$WEB/amplify.jsonc" ]] || die "web/amplify.jsonc がありません。先に mise run init を実行してください"
-  sed -n 's/^  "name": "\(.*\)",$/\1/p' "$WEB/amplify.jsonc" | head -n 1
+  local name
+  name="$(sed -n 's/^  "name": "\(.*\)",$/\1/p' "$WEB/amplify.jsonc" | head -n 1)"
+  [[ -n "$name" ]] || die "web/amplify.jsonc からアプリ名を読み取れませんでした（\"name\" の行の書き方を確かめてください）"
+  printf '%s\n' "$name"
 }
 
 # 処理基盤のスタックの出力（BucketName など）。スタックがなければ空
