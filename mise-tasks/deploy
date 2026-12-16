@@ -12,36 +12,12 @@ info "AWS アカウント: $(aws sts get-caller-identity --query Account --outpu
 "$ROOT/mise-tasks/init"
 APP="$(app_name)"
 
-step "依存パッケージを入れる"
-(cd "$WEB" && npm ci --no-audit --no-fund --loglevel=error)
-(cd "$INFRA" && npm ci --no-audit --no-fund --loglevel=error)
+# ---- 最初にまとめて聞く ----
+# 時間のかかる手順の途中で入力を待たないよう、答えが要るものは、ここですべて聞く
 
-# ---- Web（Amplify） ----
-
-deploy_web() {
-  step "Web（Amplify のアプリ ${APP}）を本番にデプロイする（数分かかる）"
-  if ! (cd "$WEB" && aws amplifygen3 deploy -e production); then
-    # 初回のデプロイでアプリ名が断られても、init は web/amplify.jsonc があると名前を聞き直さない
-    if ! aws amplifygen3 app get --app "$APP" >/dev/null 2>&1; then
-      warn "アプリ ${APP} はまだできていません。アプリ名が原因で失敗したときは、web/amplify.jsonc を消してから、もう一度実行してください（アプリ名を聞き直します）"
-    fi
-    die "Web のデプロイに失敗しました"
-  fi
-}
-deploy_web
-
-backend="$(cd "$WEB" && aws amplifygen3 backend info -e production --query '[BackendUrl,BranchArn]' --output text)"
-read -r BACKEND_URL BACKEND_BRANCH_ARN <<<"$backend"
-[[ "$BACKEND_URL" == https://* ]] || die "バックエンドの URL を取得できませんでした: $BACKEND_URL"
-[[ "$BACKEND_BRANCH_ARN" == arn:aws:amplifygen3:* ]] || die "バックエンドのブランチの ARN を取得できませんでした: $BACKEND_BRANCH_ARN"
-info "バックエンド: $BACKEND_URL"
-
-# ---- 処理基盤（CDK） ----
-
-step "処理基盤の設定（infra/cdk.json）"
-# 形の崩れたアドレスは、AWS Budgets の作成が失敗してスタック全体が巻き戻るので、cdk.json に残す前に弾く
-valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:].]+$ ]]; }
-# 予算の通知先は一度だけ聞き、空欄の答えも cdk.json に残す（次から聞かない）
+step "予算の通知先"
+# 予算の通知先は一度だけ聞き、空欄の答えも cdk.json に残す（次から聞かない）。書くのはバックエンドができたあと。
+# 形の崩れたアドレスは、AWS Budgets の作成が失敗してスタック全体が巻き戻るので、ここで弾く
 budget_email=
 if [[ -f "$INFRA/cdk.json" ]] && node -e 'process.exit("budgetEmail" in require(process.argv[1]).context ? 0 : 1)' "$INFRA/cdk.json"; then
   budget_email="$(node -e 'console.log(require(process.argv[1]).context.budgetEmail)' "$INFRA/cdk.json")"
@@ -64,18 +40,6 @@ if [[ "$ask_budget_email" == true ]]; then
     warn "メールアドレスの形になっていません（例: me@example.com）"
   done
 fi
-# ひな形に、バックエンドの URL などデプロイ先ごとの値を埋める。cdk.json はリポジトリに含めない
-node -e '
-  const fs = require("fs");
-  const [example, out, backendUrl, backendBranchArn, modelName, budgetEmail] = process.argv.slice(1);
-  const config = JSON.parse(fs.readFileSync(example, "utf8"));
-  config.context.backendUrl = backendUrl;
-  config.context.backendBranchArn = backendBranchArn;
-  config.context.modelName = modelName;
-  config.context.budgetEmail = budgetEmail;
-  fs.writeFileSync(out, JSON.stringify(config, null, 2) + "\n");
-' "$INFRA/cdk.json.example" "$INFRA/cdk.json" "$BACKEND_URL" "$BACKEND_BRANCH_ARN" "${MODEL_REPO#*/}" "$budget_email"
-info "infra/cdk.json を書きました"
 
 step "GPU のクォータを確かめる"
 # Running On-Demand G and VT instances（vCPU 数）。g6.xlarge は 4、g6.2xlarge は 8 要る。
@@ -106,6 +70,68 @@ check_gpu_quota() {
   fi
 }
 check_gpu_quota
+
+# サインインのユーザーがまだいなければ、ここで聞いておき、バックエンドができたあとで作る。
+# 初回はバックエンドがまだないので、一覧を取れない
+users="$(cd "$WEB" && aws amplifygen3 backend user list --env production --query Total --output text 2>/dev/null)" || users=0
+need_user=false
+if [[ "$users" == 0 ]]; then
+  step "サインインのユーザーを決める"
+  ask_signin_user
+  need_user=true
+fi
+
+# 立ち絵が S3 になければ、素材の利用規約への同意を聞いて、ここで作っておく。S3 に置くのはバケットができたあと
+BUCKET="$(stack_output BucketName)"
+need_characters=false
+if [[ -z "$BUCKET" || -z "$(aws s3 ls "s3://$BUCKET/assets/characters/" 2>/dev/null)" ]]; then
+  step "動画のキャラクターの立ち絵を作る"
+  if make_characters; then
+    need_characters=true
+  else
+    info "立ち絵は入れません（動画では名前入りの丸で表示します）。あとから mise run characters で入れられます。"
+  fi
+fi
+
+step "依存パッケージを入れる"
+(cd "$WEB" && npm ci --no-audit --no-fund --loglevel=error)
+(cd "$INFRA" && npm ci --no-audit --no-fund --loglevel=error)
+
+# ---- Web（Amplify） ----
+
+deploy_web() {
+  step "Web（Amplify のアプリ ${APP}）を本番にデプロイする（数分かかる）"
+  if ! (cd "$WEB" && aws amplifygen3 deploy -e production); then
+    # 初回のデプロイでアプリ名が断られても、init は web/amplify.jsonc があると名前を聞き直さない
+    if ! aws amplifygen3 app get --app "$APP" >/dev/null 2>&1; then
+      warn "アプリ ${APP} はまだできていません。アプリ名が原因で失敗したときは、web/amplify.jsonc を消してから、もう一度実行してください（アプリ名を聞き直します）"
+    fi
+    die "Web のデプロイに失敗しました"
+  fi
+}
+deploy_web
+
+backend="$(cd "$WEB" && aws amplifygen3 backend info -e production --query '[BackendUrl,BranchArn]' --output text)"
+read -r BACKEND_URL BACKEND_BRANCH_ARN <<<"$backend"
+[[ "$BACKEND_URL" == https://* ]] || die "バックエンドの URL を取得できませんでした: $BACKEND_URL"
+[[ "$BACKEND_BRANCH_ARN" == arn:aws:amplifygen3:* ]] || die "バックエンドのブランチの ARN を取得できませんでした: $BACKEND_BRANCH_ARN"
+info "バックエンド: $BACKEND_URL"
+
+# ---- 処理基盤（CDK） ----
+
+step "処理基盤の設定（infra/cdk.json）"
+# ひな形に、バックエンドの URL などデプロイ先ごとの値を埋める。cdk.json はリポジトリに含めない
+node -e '
+  const fs = require("fs");
+  const [example, out, backendUrl, backendBranchArn, modelName, budgetEmail] = process.argv.slice(1);
+  const config = JSON.parse(fs.readFileSync(example, "utf8"));
+  config.context.backendUrl = backendUrl;
+  config.context.backendBranchArn = backendBranchArn;
+  config.context.modelName = modelName;
+  config.context.budgetEmail = budgetEmail;
+  fs.writeFileSync(out, JSON.stringify(config, null, 2) + "\n");
+' "$INFRA/cdk.json.example" "$INFRA/cdk.json" "$BACKEND_URL" "$BACKEND_BRANCH_ARN" "${MODEL_REPO#*/}" "$budget_email"
+info "infra/cdk.json を書きました"
 
 if ! aws cloudformation describe-stacks --stack-name CDKToolkit >/dev/null 2>&1; then
   step "CDK を使えるようにする（cdk bootstrap、このアカウントとリージョンで初回だけ）"
@@ -155,19 +181,15 @@ if [[ "$need_connect" == true ]]; then
   deploy_web
 fi
 
-# ---- サインインのユーザー ----
+# ---- サインインのユーザー・立ち絵（最初に聞いた答えで） ----
 
-users="$(cd "$WEB" && aws amplifygen3 backend user list --env production --query Total --output text)"
-if [[ "$users" == 0 ]]; then
-  "$ROOT/mise-tasks/user"
+if [[ "$need_user" == true ]]; then
+  create_signin_user ||
+    warn "サインインのユーザーを作れませんでした（理由は上のエラーのとおり）。mise run user で作り直してください"
 fi
 
-# ---- 立ち絵 ----
-
-if [[ -z "$(aws s3 ls "s3://$BUCKET/assets/characters/" 2>/dev/null)" ]]; then
-  step "動画のキャラクターの立ち絵を入れる"
-  "$ROOT/mise-tasks/characters" ||
-    info "立ち絵は入れませんでした（動画では名前入りの丸で表示します）。あとから mise run characters で入れられます。"
+if [[ "$need_characters" == true ]]; then
+  upload_characters "$BUCKET"
 fi
 
 # ---- 完了 ----

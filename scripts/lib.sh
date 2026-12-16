@@ -54,3 +54,49 @@ stack_output() {
   aws cloudformation describe-stacks --stack-name "$STACK" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" --output text 2>/dev/null | grep -v '^None$' || true
 }
+
+# メールアドレスの形になっているか（打ち間違いでデプロイが途中で失敗しないよう、入力の段階で弾く）
+valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:].]+$ ]]; }
+
+# サインインのユーザーのメールアドレスとパスワードを聞き、SIGNIN_EMAIL・SIGNIN_PASSWORD に入れる。
+# 作るのは create_signin_user（deploy では、聞くのは最初で、作るのはバックエンドができたあと）
+ask_signin_user() {
+  info "このアプリは自分専用なので、画面からの新規登録は閉じています。ここで作るユーザーでサインインします。"
+  while true; do
+    read -r -p "サインインのメールアドレス: " SIGNIN_EMAIL
+    valid_email "$SIGNIN_EMAIL" && break
+    warn "メールアドレスの形になっていません（例: me@example.com）"
+  done
+  local again
+  while true; do
+    read -r -s -p "パスワード（入力は表示されません）: " SIGNIN_PASSWORD
+    echo
+    read -r -s -p "もう一度: " again
+    echo
+    [[ -n "$SIGNIN_PASSWORD" && "$SIGNIN_PASSWORD" == "$again" ]] && break
+    warn "パスワードが空か、2 回の入力が違います"
+  done
+}
+
+create_signin_user() {
+  step "サインインのユーザー（${SIGNIN_EMAIL}）を作る"
+  # パスワードは、標準入力から渡すと対話で聞かれない
+  printf '%s' "$SIGNIN_PASSWORD" |
+    (cd "$WEB" && aws amplifygen3 backend user create --env production --email "$SIGNIN_EMAIL" --email-verified) ||
+    return
+  info "${SIGNIN_EMAIL} を作りました"
+}
+
+# 動画のキャラクターの立ち絵。ローカルの開発用の置き場所でもあり、S3 へはここから上げる
+CHARACTERS_DIR="$ROOT/data/storage/assets/characters"
+
+# 立ち絵には、VOICEVOX とは別に作者の利用規約があるので、リポジトリには含めない。
+# scripts/make_characters.py が、規約への同意を確かめてから素材をダウンロードし、PNG にする（同意しなければ失敗する）
+make_characters() {
+  (cd "$ROOT" && uv run --quiet --script scripts/make_characters.py "$CHARACTERS_DIR")
+}
+
+upload_characters() {
+  step "立ち絵を s3://$1/assets/characters/ に置く"
+  aws s3 cp "$CHARACTERS_DIR" "s3://$1/assets/characters/" --recursive --exclude "*" --include "*.png" --only-show-errors
+}

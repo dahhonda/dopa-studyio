@@ -2,13 +2,9 @@
 #MISE description="動画のキャラクターの立ち絵を、立ち絵素材をダウンロードして作り、S3（とローカルの開発用ストレージ）に置く"
 source "$(dirname "$0")/../scripts/lib.sh"
 
-# 立ち絵には、VOICEVOX とは別に作者の利用規約があるので、リポジトリには含めない。
-# scripts/make_characters.py が、規約への同意を確かめてから素材をダウンロードし、PNG にする
-LOCAL="$ROOT/data/storage/assets/characters"
-
 step "立ち絵を作る"
-(cd "$ROOT" && uv run --quiet --script scripts/make_characters.py "$LOCAL")
-info "ローカルの開発用に $LOCAL に置きました"
+make_characters
+info "ローカルの開発用に $CHARACTERS_DIR に置きました"
 
 if ! aws sts get-caller-identity >/dev/null 2>&1; then
   info "AWS の認証情報がないので、S3 には置きません"
@@ -20,6 +16,5 @@ if [[ -z "$BUCKET" ]]; then
   exit 0
 fi
 
-step "立ち絵を s3://$BUCKET/assets/characters/ に置く"
-aws s3 cp "$LOCAL" "s3://$BUCKET/assets/characters/" --recursive --exclude "*" --include "*.png" --only-show-errors
+upload_characters "$BUCKET"
 info "置きました。動画の画面を開き直すと反映されます"

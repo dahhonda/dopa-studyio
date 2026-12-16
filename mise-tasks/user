@@ -5,10 +5,6 @@ source "$(dirname "$0")/../scripts/lib.sh"
 require_aws
 app_name >/dev/null
 
-step "サインインのユーザーを作る"
-info "このアプリは自分専用なので、画面からの新規登録は閉じています。ここで作ったユーザーでサインインします。"
-read -r -p "メールアドレス: " email
-[[ "$email" == *@* ]] || die "メールアドレスを入れてください"
-info "続けてパスワードを聞かれます（入力は表示されません）。"
-(cd "$WEB" && aws amplifygen3 backend user create --env production --email "$email" --email-verified)
-info "$email を作りました"
+step "サインインのユーザーを決める"
+ask_signin_user
+create_signin_user
