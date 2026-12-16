@@ -87,7 +87,9 @@ else
   local_dir="$ROOT/data/models/${MODEL_REPO#*/}"
   info "Hugging Face から ${MODEL_REPO}（約 16GB）をダウンロードして、S3 にアップロードします"
   uvx --from huggingface_hub hf download "$MODEL_REPO" --local-dir "$local_dir"
-  aws s3 sync "$local_dir" "$MODEL_URI" --exclude '.cache/*' --only-show-errors
+  # config.json を置いてあることを「置き終わった」の印にするので、ほかのファイルを置き終えてから最後に置く
+  aws s3 sync "$local_dir" "$MODEL_URI" --exclude '.cache/*' --exclude config.json --only-show-errors
+  aws s3 cp "$local_dir/config.json" "${MODEL_URI}config.json" --only-show-errors
   info "置きました（${MODEL_URI}）"
 fi
 
