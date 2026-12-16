@@ -42,13 +42,19 @@ def _parse_error(error: dict) -> tuple[str, bool]:
     """Catch から渡った {"Error", "Cause"} を、(人が読む理由, タスクが起動する前に失敗したか) にする。
 
     ECS のタスクの失敗では、Cause は runTask の結果の JSON で、停止の理由（StoppedReason）がある。
+    終了コードを持つコンテナがあれば、コンテナは動いた（パイプラインが自分でジョブに失敗を書いている）とみなす。
+    Lambda（MarkGenerating）の失敗では、Cause は errorType / errorMessage を持つ JSON で、ECS のタスクは動いていない。
+    それ以外（時間切れなど）は、起動する前の失敗とみなす。
     """
     try:
-        task = json.loads(error.get("Cause") or "{}")
+        cause = json.loads(error.get("Cause") or "{}")
     except ValueError:
-        task = {}
-    reason = task.get("StoppedReason") if isinstance(task, dict) else None
-    return reason or f"{error.get('Error')}: {error.get('Cause')}", True
+        cause = {}
+    if not isinstance(cause, dict):
+        cause = {}
+    reason = cause.get("StoppedReason") or f"{error.get('Error')}: {error.get('Cause')}"
+    started = any("ExitCode" in c for c in cause.get("Containers") or [])
+    return reason, not (started or "errorType" in cause)
 
 
 def handler(event: dict, _context: object) -> dict:
