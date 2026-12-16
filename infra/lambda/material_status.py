@@ -39,13 +39,10 @@ def _call(method: str, path: str, body: object | None = None) -> object:
     return json.loads(text) if text else None
 
 
-def _parse_error(error: dict) -> tuple[str, bool]:
-    """Catch から渡った {"Error", "Cause"} を、(人が読む理由, タスクが起動する前に失敗したか) にする。
+def _parse_error(error: dict) -> str:
+    """Catch から渡った {"Error", "Cause"} を、人が読む理由にする。
 
     ECS のタスクの失敗では、Cause は runTask の結果の JSON で、停止の理由（StoppedReason）がある。
-    終了コードを持つコンテナがあれば、コンテナは動いた（パイプラインが自分でジョブに失敗を書いている）とみなす。
-    Lambda（MarkGenerating）の失敗では、Cause は errorType / errorMessage を持つ JSON で、ECS のタスクは動いていない。
-    それ以外（時間切れなど）は、起動する前の失敗とみなす。
     """
     try:
         cause = json.loads(error.get("Cause") or "{}")
@@ -53,9 +50,18 @@ def _parse_error(error: dict) -> tuple[str, bool]:
         cause = {}
     if not isinstance(cause, dict):
         cause = {}
-    reason = cause.get("StoppedReason") or f"{error.get('Error')}: {error.get('Cause')}"
-    started = any("ExitCode" in c for c in cause.get("Containers") or [])
-    return reason, not (started or "errorType" in cause)
+    return cause.get("StoppedReason") or f"{error.get('Error')}: {error.get('Cause')}"
+
+
+def _job_written(material_id: str, kind: str, execution_started_at: str) -> bool:
+    """この実行が始まったあとに、その段階のジョブが書かれたか（パイプラインが自分で失敗を書いたか）。
+
+    時刻はクエリで絞らず、最新のジョブを取ってから比べる（時刻の「:」はエンコードが要り、署名がずれるため）。
+    """
+    query = f"material_id=eq.{material_id}&kind=eq.{kind}&order=started_at.desc.nullslast&limit=1&select=started_at"
+    jobs = _call("GET", f"jobs?{query}")
+    started_at = jobs[0]["started_at"] if jobs else None
+    return bool(started_at) and datetime.fromisoformat(started_at) >= datetime.fromisoformat(execution_started_at)
 
 
 def handler(event: dict, _context: object) -> dict:
@@ -72,8 +78,8 @@ def handler(event: dict, _context: object) -> dict:
         # 前の生成の投稿が表示されているなら、資料は使えるので ready に戻す（パイプラインと同じ扱い）
         if rows[0].get("current_generation_id"):
             status = "ready"
-        error, before_start = _parse_error(event.get("error") or {})
-        error = error[:2000]
+        error = _parse_error(event.get("error") or {})[:2000]
+        stage = event.get("stage")
         running = _call("GET", f"jobs?material_id=eq.{material_id}&status=eq.running&select=id")
         if running:
             # 途中で落ちたタスクのジョブは running のまま残るので、失敗にしておく
@@ -82,8 +88,11 @@ def handler(event: dict, _context: object) -> dict:
                 f"jobs?material_id=eq.{material_id}&status=eq.running",
                 {"status": "failed", "error": error, "finished_at": now, "updated_at": now},
             )
-        elif before_start and event.get("stage") in ("parse", "generate", "tts"):
-            # タスクが起動する前に失敗した（GPU の在庫切れなど）ときはジョブがないので、画面に理由を出すために作る
+        elif stage in ("parse", "generate", "tts") and not _job_written(
+            material_id, stage, event["executionStartedAt"]
+        ):
+            # タスクがジョブを作る前に失敗した（起動できなかった・ジョブを作る前に落ちたなど）ので、
+            # 画面に理由を出すために作る。パイプラインが自分で失敗を書いたジョブがあれば、重ねて作らない
             _call(
                 "POST",
                 "jobs",
@@ -91,7 +100,7 @@ def handler(event: dict, _context: object) -> dict:
                     {
                         "owner_id": rows[0]["owner_id"],
                         "material_id": material_id,
-                        "kind": event["stage"],
+                        "kind": stage,
                         "status": "failed",
                         "error": error,
                         "started_at": now,

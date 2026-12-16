@@ -279,6 +279,8 @@ export class DopaStack extends Stack {
           materialId: "{% $materialId %}",
           status,
           stage: "{% $stage %}",
+          // この実行より前のジョブと見分けるため
+          executionStartedAt: "{% $states.context.Execution.StartTime %}",
           ...(error ? { error } : {}),
         }),
       });
