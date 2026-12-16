@@ -60,7 +60,8 @@ def write_shorts(llm: Llm, title: str, items: list[tuple[Row, Row]], job: Job, g
             "knowledge_item_id": item["id"],
             "episode": episode.model_dump(mode="json"),
         }
-        for (item, _), episode in _parallel(select_items(items), write, job, "writing_shorts")
+        # 資料の中身は投稿なので、台本は何本書けなくても先に進む（投稿だけの世代に切り替える）
+        for (item, _), episode in _parallel(select_items(items), write, job, "writing_shorts", max_skip_ratio=1)
         if episode is not None
     ]
 

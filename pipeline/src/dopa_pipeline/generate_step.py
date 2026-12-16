@@ -24,10 +24,12 @@ CONCURRENCY = int(os.environ.get("DOPA_LLM_CONCURRENCY", "4"))
 MAX_SKIP_RATIO = 0.5
 
 
-def _parallel[A, B](items: list[A], fn: Callable[[A], B], job: Job, phase: str) -> list[tuple[A, B | None]]:
+def _parallel[A, B](
+    items: list[A], fn: Callable[[A], B], job: Job, phase: str, max_skip_ratio: float = MAX_SKIP_RATIO
+) -> list[tuple[A, B | None]]:
     """items を並列に処理する。LLM の出力が何度試しても不正だったものは None にして先に進む。
 
-    ただし、そうして飛ばしたものが MAX_SKIP_RATIO を超えたら、ほとんど空の結果で前の世代を消さないよう、例外にする。
+    ただし、そうして飛ばしたものが max_skip_ratio を超えたら、ほとんど空の結果で前の世代を消さないよう、例外にする。
     """
     results: list[tuple[A, B | None]] = []
     job.progress(0, len(items), phase)
@@ -45,7 +47,7 @@ def _parallel[A, B](items: list[A], fn: Callable[[A], B], job: Job, phase: str) 
             if i % 5 == 0 or i == len(items):
                 job.progress(i)
     skipped = sum(result is None for _, result in results)
-    if skipped > len(items) * MAX_SKIP_RATIO:
+    if skipped > len(items) * max_skip_ratio:
         raise RuntimeError(f"{phase}: LLM の出力が不正で {len(items)} 件中 {skipped} 件を飛ばしたので、結果を使わない")
     return results
 

@@ -3,8 +3,9 @@ import wave
 
 import pytest
 
+from dopa_pipeline.llm import LlmOutputError
 from dopa_pipeline.models.episode_schema import Episode
-from dopa_pipeline.shorts_step import _check_episode, select_items
+from dopa_pipeline.shorts_step import _check_episode, select_items, write_shorts
 from dopa_pipeline.tts_step import LEAD_IN, LINE_GAP, SCENE_GAP, TAIL, build_audio
 
 RATE = 1000
@@ -53,6 +54,22 @@ def test_build_audio_timeline_follows_real_lengths():
 def test_select_items_keeps_book_order_of_most_important():
     items = [({"importance": imp}, {"seq": i}) for i, imp in enumerate([3, 5, 2, 5, 4])]
     assert [chunk["seq"] for _, chunk in select_items(items, limit=3)] == [1, 3, 4]
+
+
+class FailingLlm:
+    def structured(self, *args, **kwargs):
+        raise LlmOutputError("不正")
+
+
+class FakeJob:
+    def progress(self, done, total=None, phase=None):
+        pass
+
+
+def test_write_shorts_goes_on_when_no_script_is_valid():
+    # 台本が書けなくても、投稿だけの世代に切り替えられるようにする
+    items = [({"importance": 3, "summary": "要点", "topics": []}, {"text": "本文"})]
+    assert write_shorts(FailingLlm(), "書名", items, FakeJob(), "generation") == []
 
 
 def episode(lines: list[tuple[str, str]]) -> Episode:
