@@ -38,15 +38,16 @@ else
   info "月の AWS の料金が \$30 を超えたらメールで知らせる設定（AWS Budgets）を作れます。"
   read -r -p "通知先のメールアドレス（空欄なら作らない）: " budget_email
 fi
-# ひな形にバックエンドの URL と通知先を埋める。cdk.json はリポジトリに含めない
+# ひな形にバックエンドの URL・重みの置き場所の名前・通知先を埋める。cdk.json はリポジトリに含めない
 node -e '
   const fs = require("fs");
-  const [example, out, backendUrl, budgetEmail] = process.argv.slice(1);
+  const [example, out, backendUrl, modelName, budgetEmail] = process.argv.slice(1);
   const config = JSON.parse(fs.readFileSync(example, "utf8"));
   config.context.backendUrl = backendUrl;
+  config.context.modelName = modelName;
   config.context.budgetEmail = budgetEmail;
   fs.writeFileSync(out, JSON.stringify(config, null, 2) + "\n");
-' "$INFRA/cdk.json.example" "$INFRA/cdk.json" "$BACKEND_URL" "$budget_email"
+' "$INFRA/cdk.json.example" "$INFRA/cdk.json" "$BACKEND_URL" "${MODEL_REPO#*/}" "$budget_email"
 info "infra/cdk.json を書きました"
 
 step "GPU のクォータを確かめる"

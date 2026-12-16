@@ -11,6 +11,7 @@ export AWS_REGION=ap-northeast-1
 export AWS_DEFAULT_REGION=ap-northeast-1
 
 STACK=DopaStudyio
+# LLM の重みの Hugging Face のリポジトリ。S3 の置き場所（models/<リポジトリ名>/）も、deploy がここから決める
 MODEL_REPO=cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit
 
 step() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }

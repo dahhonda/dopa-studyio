@@ -4,7 +4,7 @@ import { DopaStack } from "../lib/dopa-stack.ts";
 const app = new App();
 
 // cdk.json はデプロイ先ごとに違うのでリポジトリに含めない。リポジトリのルートで mise run deploy を実行すると、
-// cdk.json.example をもとに、Amplify のバックエンドの URL を埋めて作る
+// cdk.json.example をもとに、Amplify のバックエンドの URL などを埋めて作る
 const backendUrl: unknown = app.node.tryGetContext("backendUrl");
 if (typeof backendUrl !== "string" || !backendUrl.startsWith("https://")) {
   throw new Error("backendUrl が設定されていません。リポジトリのルートで mise run deploy を実行してください");

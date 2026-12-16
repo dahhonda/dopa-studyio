@@ -17,7 +17,7 @@
 
 リポジトリのルートで `mise run deploy` を実行する（[README](../README.md)）。このスタックについては、次のことを自動で行う。
 
-- `cdk.json.example` をもとに `cdk.json` を作る。Amplify のバックエンドの URL と、予算の通知先（初回に聞く）を埋める。`cdk.json` はデプロイ先ごとに違うので、リポジトリに含めない
+- `cdk.json.example` をもとに `cdk.json` を作る。Amplify のバックエンドの URL など、デプロイ先ごとに違う値を埋める（予算の通知先は初回に聞く）。`cdk.json` はデプロイ先ごとに違うので、リポジトリに含めない
 - GPU のクォータ（Running On-Demand G and VT instances）を確かめ、8 vCPU 未満なら上限緩和の申請を出すか聞く（g6.xlarge は 4、在庫切れのときの 2xlarge は 8 vCPU）
 - 初回だけ `cdk bootstrap` し、`cdk deploy` する。パイプラインのイメージは手元の Docker でビルドする
 - モデルの重み（約 16GB）を Hugging Face から取ってきて、出力の `ModelUri` に置く（置いてあれば飛ばす）

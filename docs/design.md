@@ -371,7 +371,7 @@ dopa_studyio/
 └── docs/
 ```
 
-- デプロイ先ごとに違う `web/amplify.jsonc`（アプリ名）と `infra/cdk.json`（バックエンドの URL・予算の通知先）はリポジトリに含めない。`mise run deploy` が、ひな形（`*.example`）から作る。
+- デプロイ先ごとに違う `web/amplify.jsonc`（アプリ名）と `infra/cdk.json`（バックエンドの URL など）はリポジトリに含めない。`mise run deploy` が、ひな形（`*.example`）から作る。
 - デプロイの手順は文章ではなくタスク（`mise run deploy`）にする。何度実行してもよいように、済んでいる手順は飛ばす。
 
 ---
