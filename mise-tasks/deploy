@@ -56,9 +56,13 @@ info "Running On-Demand G and VT instances: ${quota%.*} vCPU"
 if ((${quota%.*} < 8)); then
   warn "GPU のクォータが足りません（8 以上が必要）。このままでは、資料をアップロードしても生成タスクが起動できません"
   if confirm "クォータを 8 に上げる申請を出しますか（承認まで数時間〜数日かかることがあります）"; then
-    aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-DB2E81BA --desired-value 8 \
-      --query 'RequestedQuota.Status' --output text
-    info "申請しました。状況は Service Quotas のコンソールで確かめられます。デプロイはこのまま続けます"
+    # 審査中の申請があると、同じ申請は断られる（クォータは承認されるまで上がらないので、再実行のたびにここへ来る）
+    if aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-DB2E81BA --desired-value 8 \
+      --query 'RequestedQuota.Status' --output text; then
+      info "申請しました。状況は Service Quotas のコンソールで確かめられます。デプロイはこのまま続けます"
+    else
+      warn "申請できませんでした（理由は上のエラーのとおり）。デプロイはこのまま続けます"
+    fi
   fi
 fi
 
