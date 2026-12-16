@@ -1,6 +1,7 @@
 {
   "app": "npx tsx bin/app.ts",
   "context": {
-    "backendUrl": "__BACKEND_URL__"
+    "backendUrl": "__BACKEND_URL__",
+    "backendBranchArn": "__BACKEND_BRANCH_ARN__"
   }
 }

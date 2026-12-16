@@ -25,6 +25,6 @@ description = "型チェック・lint・テスト"
 run = [
   "cd web && npx tsc --noEmit && npm run lint",
   # cdk.json はデプロイ先ごとに作るものなので、ここでは使わずに合成だけ試す
-  "cd infra && npm run build && npx cdk synth --quiet --app 'npx tsx bin/app.ts' -c backendUrl=https://example.backend.amplify.app -c modelName=check >/dev/null",
+  "cd infra && npm run build && npx cdk synth --quiet --app 'npx tsx bin/app.ts' -c backendUrl=https://example.backend.amplify.app -c backendBranchArn=arn:aws:amplifygen3:ap-northeast-1:123456789012:app/check/environment/production/branch/check -c modelName=check >/dev/null",
   "cd pipeline && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts && uv run pytest -q",
 ]

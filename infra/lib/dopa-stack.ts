@@ -30,6 +30,8 @@ const SERVED_MODEL_NAME = "gemma-4-26b-a4b";
 export interface DopaStackProps extends StackProps {
   /** Amplify Gen 3 のバックエンドの URL。パイプラインは Data API を service_role（SigV4）で呼ぶ */
   readonly backendUrl: string;
+  /** そのバックエンドのブランチの ARN。Data API を service_role で呼ぶ権限（amplifygen3:Connect）を、ここに絞る */
+  readonly backendBranchArn: string;
   /** S3 の models/{modelName}/ に置いた重みのディレクトリ名 */
   readonly modelName: string;
   /** 予算の通知先。未指定なら予算を作らない */
@@ -92,9 +94,11 @@ export class DopaStack extends Stack {
       PYTHONUNBUFFERED: "1",
     };
 
-    // service_role で Data API を呼ぶ権限。バックエンドのブランチの ARN で絞れるが、
-    // 自分専用のアカウントなので、このアカウントのバックエンド全体にしている
-    const dataApiPolicy = new iam.PolicyStatement({ actions: ["amplifygen3:Connect"], resources: ["*"] });
+    // service_role で Data API を呼ぶ権限。同じアカウントのほかのバックエンドには届かないよう、このブランチに絞る
+    const dataApiPolicy = new iam.PolicyStatement({
+      actions: ["amplifygen3:Connect"],
+      resources: [props.backendBranchArn],
+    });
 
     // ---- 解析タスク（Fargate） ----
 
