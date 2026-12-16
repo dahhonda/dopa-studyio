@@ -361,7 +361,8 @@ export class DopaStack extends Stack {
     const stateMachine = new sfn.StateMachine(this, "Pipeline", {
       queryLanguage: sfn.QueryLanguage.JSONATA,
       definitionBody: sfn.DefinitionBody.fromChainable(definition),
-      timeout: Duration.hours(4),
+      // 実行全体のタイムアウトは付けない。時間切れになると Catch を通らず、MarkFailed が資料を「失敗」にできないため。
+      // どのステートも自分のタイムアウトで止まる
       logs: {
         destination: new logs.LogGroup(this, "PipelineLogs", {
           retention: logs.RetentionDays.TWO_WEEKS,
