@@ -104,6 +104,19 @@ def test_choice_labels_are_removed():
     assert saved_quiz(_post("quiz", quiz))["choices"] == ["甲", "乙", "丙", "丁"]
 
 
+def test_letter_labels_before_numbers_are_removed():
+    quiz = {**QUIZ, "choices": ["Ａ．３層", "B)4 つ", "(C)2 回"]}
+    assert saved_quiz(_post("quiz", quiz))["choices"] == ["３層", "4 つ", "2 回"]
+
+
+def test_quiz_body_must_not_list_numeric_choices():
+    body = "いくつある？ A)3 つ B)4 つ C)5 つ のどれだろう。"
+    choices = ["A)3 つ", "B)4 つ", "C)5 つ"]
+    post = _post("quiz", {**QUIZ, "choices": choices, "answer_index": 0}).model_copy(update={"body": body})
+    with pytest.raises(ValueError, match="本文に選択肢"):
+        _check_styles(["quiz"])(_generation(post))
+
+
 def test_numeric_choices_are_kept():
     quiz = {**QUIZ, "choices": ["1.5 秒", "3:1 の比率", "4、5 回", "１．５秒"]}
     assert saved_quiz(_post("quiz", quiz))["choices"] == quiz["choices"]
