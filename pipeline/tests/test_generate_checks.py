@@ -17,6 +17,8 @@ def test_runs_of_whitespace_are_not_runaway():
 def test_large_numbers_and_rules_are_not_runaway():
     check_post_text("1 日に 1000000 件のリクエストをさばく。", SOURCE)
     check_post_text("ここまでが前提。\n======\nここからが本題。", SOURCE)
+    check_post_text("背景色は #FFFFFF、キーは sk-XXXXXXXX のように伏せる。", SOURCE)
+    check_post_text("予算は１０００００００円。\n──────\n次の話題。", SOURCE)
 
 
 def test_clean_text_collapses_whitespace():
