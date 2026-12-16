@@ -18,7 +18,8 @@ read -r -p "消すなら、アプリ名（${APP}）を入力してください: 
 
 if aws cloudformation describe-stacks --stack-name "$STACK" >/dev/null 2>&1; then
   step "処理基盤を消す"
-  (cd "$INFRA" && npx cdk destroy --force)
+  aws cloudformation delete-stack --stack-name "$STACK"
+  aws cloudformation wait stack-delete-complete --stack-name "$STACK"
 fi
 # バケットは、スタックを消してもデータが残る設定（RETAIN）にしているので、ここで中身ごと消す
 if [[ -n "$BUCKET" ]] && aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
