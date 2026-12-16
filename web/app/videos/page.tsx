@@ -40,7 +40,7 @@ export default function VideosPage() {
   }, []);
 
   // 見ている動画と前後（スワイプしたらすぐ再生できるように）のショートの音声と立ち絵の URL を、その時点で発行してもらう。
-  // 署名付き URL には期限があるので、まとめて最初に取らず、古くなったものは取り直す
+  // 署名付き URL には期限があるので、まとめて最初に取らず、古くなったものは捨ててから取り直す
   useEffect(() => {
     if (!shorts?.length) return;
     const now = Date.now();
@@ -50,6 +50,12 @@ export default function VideosPage() {
       .filter((id) => now - (fetchedAt.current.get(id) ?? 0) > REFRESH_MS);
     if (ids.length === 0) return;
     for (const id of ids) fetchedAt.current.set(id, now);
+    // 古い URL は期限が切れているかもしれないので、新しい URL が届くまで再生に使わない
+    setAudio((prev) => {
+      const next = { ...prev };
+      for (const id of ids) delete next[id];
+      return next;
+    });
     void (async () => {
       try {
         const token = (await backend().auth.getSession()).data.session?.access_token;
