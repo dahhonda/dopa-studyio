@@ -80,6 +80,14 @@ def test_styles_must_match_the_request():
         check(_generation(_post("surprise", None), _post("quiz", None)))
 
 
+def test_quiz_answer_index_is_generated_last():
+    # 正解の番号のあとに解説などが続くと、LLM が番号を書いたところで閉じようとして閉じられず、空白を出し続ける
+    from dopa_pipeline.models.post_generation_schema import PostGeneration
+
+    quiz = PostGeneration.model_json_schema()["$defs"]["Quiz"]["properties"]
+    assert list(quiz)[-1] == "answer_index"
+
+
 def test_quiz_on_non_quiz_post_is_dropped():
     assert saved_quiz(_post("tips", QUIZ)) is None
     assert saved_quiz(_post("quiz", QUIZ))["answer_index"] == 1
