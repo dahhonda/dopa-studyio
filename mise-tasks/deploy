@@ -20,7 +20,13 @@ step "依存パッケージを入れる"
 
 deploy_web() {
   step "Web（Amplify のアプリ ${APP}）を本番にデプロイする（数分かかる）"
-  (cd "$WEB" && aws amplifygen3 deploy -e production)
+  if ! (cd "$WEB" && aws amplifygen3 deploy -e production); then
+    # 初回のデプロイでアプリ名が断られても、init は web/amplify.jsonc があると名前を聞き直さない
+    if ! aws amplifygen3 app get --app "$APP" >/dev/null 2>&1; then
+      warn "アプリ ${APP} はまだできていません。アプリ名が原因で失敗したときは、web/amplify.jsonc を消してから、もう一度実行してください（アプリ名を聞き直します）"
+    fi
+    die "Web のデプロイに失敗しました"
+  fi
 }
 deploy_web
 
