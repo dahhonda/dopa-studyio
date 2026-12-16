@@ -78,21 +78,34 @@ node -e '
 info "infra/cdk.json を書きました"
 
 step "GPU のクォータを確かめる"
-# Running On-Demand G and VT instances（vCPU 数）。g6.xlarge は 4、g6.2xlarge は 8 要る
-quota="$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text)"
-info "Running On-Demand G and VT instances: ${quota%.*} vCPU"
-if ((${quota%.*} < 8)); then
-  warn "GPU のクォータが足りません（8 以上が必要）。このままでは、資料をアップロードしても生成タスクが起動できません"
-  if confirm "クォータを 8 に上げる申請を出しますか（承認まで数時間〜数日かかることがあります）"; then
-    # 審査中の申請があると、同じ申請は断られる（クォータは承認されるまで上がらないので、再実行のたびにここへ来る）
-    if aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-DB2E81BA --desired-value 8 \
-      --query 'RequestedQuota.Status' --output text; then
-      info "申請しました。状況は Service Quotas のコンソールで確かめられます。デプロイはこのまま続けます"
-    else
-      warn "申請できませんでした（理由は上のエラーのとおり）。デプロイはこのまま続けます"
-    fi
+# Running On-Demand G and VT instances（vCPU 数）。g6.xlarge は 4、g6.2xlarge は 8 要る。
+# 確かめるだけなので、値を取れなくてもデプロイは止めない
+check_gpu_quota() {
+  local quota
+  quota="$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA \
+    --query Quota.Value --output text 2>/dev/null)" || quota=
+  # 新しいアカウントでは適用中の値がまだなく、エラーや None になることがある。そのときは既定値を見る
+  if [[ ! "$quota" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    quota="$(aws service-quotas get-aws-default-service-quota --service-code ec2 --quota-code L-DB2E81BA \
+      --query Quota.Value --output text 2>/dev/null)" || quota=
   fi
-fi
+  if [[ ! "$quota" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    warn "GPU のクォータを取得できませんでした（servicequotas の権限がないなど）。確かめずにデプロイを続けます"
+    return
+  fi
+  info "Running On-Demand G and VT instances: ${quota%.*} vCPU"
+  ((${quota%.*} < 8)) || return 0
+  warn "GPU のクォータが足りません（8 以上が必要）。このままでは、資料をアップロードしても生成タスクが起動できません"
+  confirm "クォータを 8 に上げる申請を出しますか（承認まで数時間〜数日かかることがあります）" || return 0
+  # 審査中の申請があると、同じ申請は断られる（クォータは承認されるまで上がらないので、再実行のたびにここへ来る）
+  if aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-DB2E81BA --desired-value 8 \
+    --query 'RequestedQuota.Status' --output text; then
+    info "申請しました。状況は Service Quotas のコンソールで確かめられます。デプロイはこのまま続けます"
+  else
+    warn "申請できませんでした（理由は上のエラーのとおり）。デプロイはこのまま続けます"
+  fi
+}
+check_gpu_quota
 
 if ! aws cloudformation describe-stacks --stack-name CDKToolkit >/dev/null 2>&1; then
   step "CDK を使えるようにする（cdk bootstrap、このアカウントとリージョンで初回だけ）"
