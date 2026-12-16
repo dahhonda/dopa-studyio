@@ -16,7 +16,7 @@ from dopa_pipeline.backend import (
 
 
 def test_comma_in_query_is_encoded_like_sigv4():
-    # httpx はカンマをそのまま送るが、SigV4 の署名は %2C で計算する（docs/design.md「スパイクで分かったこと」）
+    # サーバーは SigV4 の規則どおりカンマを %2C にして署名を検証する（docs/design.md「スパイクで分かったこと」）
     url = sigv4_encoded_url("https://x.backend.amplify.app/rest/materials?select=id,title&id=eq.abc")
     assert url == "https://x.backend.amplify.app/rest/materials?select=id%2Ctitle&id=eq.abc"
 

@@ -42,8 +42,9 @@ class DataApiError(Exception):
 def sigv4_encoded_url(url: str) -> str:
     """クエリを SigV4 の正規化と同じ規則でエンコードした URL にする。
 
-    httpx は `select=id,title` のカンマをそのまま送るが、botocore は署名の計算で `%2C` にする。
-    サーバーは受け取った文字列で署名を検証するので、送る URL と署名した URL を一致させておく。
+    botocore は URL に書かれたクエリをエンコードせずに署名に使うが、サーバーは SigV4 の規則どおり
+    エンコードして（`select=id,title` のカンマは `%2C`）署名を検証する。
+    署名する前にエンコードしておけば、両者が一致する。
     """
     parts = urlsplit(url)
     query = "&".join(

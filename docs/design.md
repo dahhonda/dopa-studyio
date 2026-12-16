@@ -421,7 +421,7 @@ dopa_studyio/
 
 - 署名のサービス名は `amplifygen3`（`execute-api` ではない）。エンドポイントはこれを `amplifygen3:Connect` の権限として扱う。botocore の `SigV4Auth(credentials, "amplifygen3", region)` で署名すればよい。
 - バックエンドの URL（`https://<app>.backend.amplify.app`）にはリージョンが含まれないので、署名のリージョンは `AWS_REGION`（ap-northeast-1）から与える。
-- **クエリ文字列は、SigV4 の正規化と同じ規則でエンコードしてから送る。** httpx は `select=id,title` のカンマをそのまま送るが、botocore は署名の計算で `%2C` にするため、署名が一致せず 401（`invalid_credential`）になる。カンマを含まないクエリでは問題が出ないので気づきにくい。
+- **クエリ文字列は、SigV4 の正規化と同じ規則でエンコードしてから署名して送る。** botocore は URL に書かれたクエリをエンコードせずにそのまま署名に使う（`select=id,title` のまま）が、サーバーは SigV4 の規則どおりエンコードして（カンマは `%2C`）署名を検証するため、署名が一致せず 401（`invalid_credential`）になる。カンマを含まないクエリでは問題が出ないので気づきにくい。
 - `aws login` で取得した認証情報を botocore で読むには、`botocore[crt]` が必要。
 - マイグレーションでは `service_role` にも明示的に grant しておく（`materials` はこの状態で動作を確認した。grant なしで動くかは試していない）。
 - ローカルスタックは署名を検証しないので、署名まわりの確認はデプロイ済みのバックエンドでしかできない。

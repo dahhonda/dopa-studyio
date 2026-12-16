@@ -23,7 +23,8 @@ CREDENTIALS = botocore.session.get_session().get_credentials()
 
 
 def _call(method: str, path: str, body: object | None = None) -> object:
-    # クエリにはカンマなどエンコードが要る文字を使わない（署名と送る URL がずれるため。docs/design.md の 14.1）
+    # クエリにはカンマなどエンコードが要る文字を使わない（botocore はクエリをエンコードせずに署名するが、
+    # サーバーはエンコードして検証するので、署名が一致しない。docs/design.md の 14.1）
     url = f"{BACKEND_URL}/rest/{path}"
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json", "Prefer": "return=minimal"}
