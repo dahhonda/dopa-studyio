@@ -24,9 +24,9 @@ deploy_web() {
 }
 deploy_web
 
-BACKEND_URL="$(cd "$WEB" && aws amplifygen3 backend info -e production --query BackendUrl --output text)"
+backend="$(cd "$WEB" && aws amplifygen3 backend info -e production --query '[BackendUrl,BranchArn]' --output text)"
+read -r BACKEND_URL BACKEND_BRANCH_ARN <<<"$backend"
 [[ "$BACKEND_URL" == https://* ]] || die "バックエンドの URL を取得できませんでした: $BACKEND_URL"
-BACKEND_BRANCH_ARN="$(cd "$WEB" && aws amplifygen3 backend info -e production --query BranchArn --output text)"
 [[ "$BACKEND_BRANCH_ARN" == arn:aws:amplifygen3:* ]] || die "バックエンドのブランチの ARN を取得できませんでした: $BACKEND_BRANCH_ARN"
 info "バックエンド: $BACKEND_URL"
 
