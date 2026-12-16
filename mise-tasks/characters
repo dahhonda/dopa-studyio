@@ -21,7 +21,5 @@ if [[ -z "$BUCKET" ]]; then
 fi
 
 step "立ち絵を s3://$BUCKET/assets/characters/ に置く"
-for name in zundamon metan; do
-  aws s3 cp "$LOCAL/$name.png" "s3://$BUCKET/assets/characters/$name.png" --only-show-errors
-done
+aws s3 cp "$LOCAL" "s3://$BUCKET/assets/characters/" --recursive --exclude "*" --include "*.png" --only-show-errors
 info "置きました。動画の画面を開き直すと反映されます"
