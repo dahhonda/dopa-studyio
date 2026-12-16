@@ -17,10 +17,13 @@ import type { Construct } from "constructs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-/** vLLM のイメージ。Docker Hub から直接 pull する（圧縮で約 10GB） */
-const VLLM_IMAGE = "vllm/vllm-openai:v0.35.0";
-/** VOICEVOX Engine（CPU 版）のイメージ */
-const VOICEVOX_IMAGE = "voicevox/voicevox_engine:cpu-0.26.2";
+// 第三者のイメージは、タグを付け替えられても中身が変わらないよう、ダイジェストで固定する。
+// 上げるときは、新しいタグのダイジェストに置き換える
+
+/** vLLM のイメージ（v0.35.0）。Docker Hub から直接 pull する（圧縮で約 10GB） */
+const VLLM_IMAGE = "vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56";
+/** VOICEVOX Engine（CPU 版、cpu-0.26.2）のイメージ */
+const VOICEVOX_IMAGE = "voicevox/voicevox_engine@sha256:5bab72a79a45f2ad899a531200042800e149670d3b2ad7a5a1d66e5671ddfd3b";
 /** パイプラインから見たモデル名（vLLM の --served-model-name） */
 const SERVED_MODEL_NAME = "gemma-4-26b-a4b";
 

@@ -267,7 +267,7 @@ draw.io 版は [step-functions-flow.drawio](step-functions-flow.drawio)。
   - モデル名は設定で差し替えられるようにする。Qwen3.6-27B（AWQ）と数十件ずつ出力を比べる A/B 比較は実装後に行う。
 - モデルの重み（約 16GB）はコンテナイメージに焼き込まず、S3 から読み込む。
   - 重みは [cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit](https://huggingface.co/cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit)（L4 1 枚での実働例があるもの）を `s3://<bucket>/models/gemma-4-26B-A4B-it-AWQ-4bit/` に置き、vLLM の Run:ai Model Streamer（`--load-format runai_streamer`）で S3 から直接読む。
-  - vLLM は公式イメージ `vllm/vllm-openai` をバージョン固定で Docker Hub から pull する。
+  - vLLM は公式イメージ `vllm/vllm-openai` を Docker Hub から pull する。バージョンはダイジェストで固定する（VOICEVOX も同じ）。
 - vLLM の L4 向け設定の目安: `--max-num-seqs` を 8〜16 に下げる、長いコンテキストでは chunked prefill を使う、テキストのみなのでマルチモーダル入力を無効にする、KV キャッシュは FP8 にする（L4 だけで動かす場合。今は A10G も候補なので使っていない）。
 - ネットワーク: NAT ゲートウェイ（月 $45 前後）を置かず、パブリックサブネットだけにする。タスクのネットワークモードは `host` にして、インスタンスのパブリック IP で Data API に出る（`awsvpc` だとタスクにパブリック IP が付かない）。ワーカーは `localhost` で vLLM を呼ぶ。S3 にはゲートウェイエンドポイントを通る。
 - ワーカーは、同じタスクの vLLM がモデルを読み込み終わる（`/v1/models` が応答する）まで待ってから生成を始める。待っているあいだのジョブの段階は `waiting_gpu`。
