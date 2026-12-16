@@ -66,7 +66,7 @@ def handler(event: dict, _context: object) -> dict:
     status = event["status"]
     now = datetime.now(UTC).isoformat()
 
-    rows = _call("GET", f"materials?id=eq.{material_id}&select=owner_id,current_generation_id")
+    rows = _call("GET", f"materials?id=eq.{material_id}")
     if not rows:
         # 処理中に資料が消された。書き込む先がないので何もしない
         return {"materialId": material_id, "status": "deleted"}
