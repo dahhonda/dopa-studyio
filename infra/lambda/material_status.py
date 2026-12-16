@@ -18,6 +18,8 @@ from botocore.awsrequest import AWSRequest
 
 BACKEND_URL = os.environ["AMPLIFY_BACKEND_URL"].rstrip("/")
 REGION = os.environ["AWS_REGION"]
+# 認証情報を探すのは、Lambda の実行環境ごとに 1 回だけにする
+CREDENTIALS = botocore.session.get_session().get_credentials()
 
 
 def _call(method: str, path: str, body: object | None = None) -> object:
@@ -26,8 +28,7 @@ def _call(method: str, path: str, body: object | None = None) -> object:
     data = json.dumps(body).encode() if body is not None else None
     headers = {"Content-Type": "application/json", "Prefer": "return=minimal"}
     request = AWSRequest(method=method, url=url, data=data, headers=headers)
-    credentials = botocore.session.get_session().get_credentials().get_frozen_credentials()
-    SigV4Auth(credentials, "amplifygen3", REGION).add_auth(request)
+    SigV4Auth(CREDENTIALS.get_frozen_credentials(), "amplifygen3", REGION).add_auth(request)
     prepared = urllib.request.Request(url, data=data, headers=dict(request.headers), method=method)
     try:
         with urllib.request.urlopen(prepared, timeout=20) as response:
