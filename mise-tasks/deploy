@@ -39,12 +39,30 @@ info "バックエンド: $BACKEND_URL"
 # ---- 処理基盤（CDK） ----
 
 step "処理基盤の設定（infra/cdk.json）"
+# 形の崩れたアドレスは、AWS Budgets の作成が失敗してスタック全体が巻き戻るので、cdk.json に残す前に弾く
+valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:].]+$ ]]; }
 # 予算の通知先は一度だけ聞き、空欄の答えも cdk.json に残す（次から聞かない）
+budget_email=
 if [[ -f "$INFRA/cdk.json" ]] && node -e 'process.exit("budgetEmail" in require(process.argv[1]).context ? 0 : 1)' "$INFRA/cdk.json"; then
   budget_email="$(node -e 'console.log(require(process.argv[1]).context.budgetEmail)' "$INFRA/cdk.json")"
+  if [[ -n "$budget_email" ]] && ! valid_email "$budget_email"; then
+    warn "infra/cdk.json の予算の通知先（${budget_email}）がメールアドレスの形になっていないので、聞き直します"
+    ask_budget_email=true
+  else
+    ask_budget_email=false
+  fi
 else
+  ask_budget_email=true
+fi
+if [[ "$ask_budget_email" == true ]]; then
   info "月の AWS の料金が \$30 を超えたらメールで知らせる設定（AWS Budgets）を作れます。"
-  read -r -p "通知先のメールアドレス（空欄なら作らない）: " budget_email
+  while true; do
+    read -r -p "通知先のメールアドレス（空欄なら作らない）: " budget_email
+    if [[ -z "$budget_email" ]] || valid_email "$budget_email"; then
+      break
+    fi
+    warn "メールアドレスの形になっていません（例: me@example.com）"
+  done
 fi
 # ひな形に、バックエンドの URL などデプロイ先ごとの値を埋める。cdk.json はリポジトリに含めない
 node -e '
