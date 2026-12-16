@@ -282,8 +282,9 @@ export class DopaStack extends Stack {
 
     const start = sfn.Pass.jsonata(this, "ReadKey", {
       comment: "materials/{material_id}/source.pdf から資料の id を取り出す",
-      // stage は、いま走らせている段階（失敗したときに、どのジョブの失敗かを記録するため）。各タスクが成功したら次の段階にする
-      assign: { materialId: "{% $split($states.input.detail.object.key, '/')[1] %}", stage: "parse" },
+      // stage は、いま走らせている段階（失敗したときに、どのジョブの失敗かを記録するため）。各タスクが成功したら次の段階にする。
+      // relaunches は、起動できなかった生成タスクを起動し直した回数
+      assign: { materialId: "{% $split($states.input.detail.object.key, '/')[1] %}", stage: "parse", relaunches: 0 },
     });
 
     const parse = tasks.EcsRunTask.jsonata(this, "Parse", {
@@ -315,15 +316,23 @@ export class DopaStack extends Stack {
       taskTimeout: sfn.Timeout.duration(Duration.hours(3)),
       assign: { stage: "tts" },
     });
-    // GPU の在庫がない AZ に当たると、タスクは起動できずにすぐ失敗する（TaskFailedToStart / InsufficientInstanceCapacity）。
+    // GPU の在庫がない AZ に当たると、タスクは起動できずにすぐ失敗する（StopCode が TaskFailedToStart）。
     // 待ってから起動し直すと、別の AZ のサブネットに当たったり、在庫が戻ったりする（合計で約 10 分待つ）。
-    // コンテナが動いたあとの失敗は終了コードの Choice で扱うので、ここに来るのは起動の失敗だけ
-    generate.addRetry({
-      errors: ["States.TaskFailed"],
-      interval: Duration.seconds(30),
-      maxAttempts: 6,
-      backoffRate: 1.5,
-    });
+    // コンテナが 0 以外の終了コードで止まったときも同じ States.TaskFailed になり、Retry では見分けられないので、
+    // Catch で停止の理由を見て、起動できなかったときだけ起動し直す
+    const relaunch = sfn.Wait.jsonata(this, "WaitToRelaunch", {
+      time: sfn.WaitTime.duration(Duration.minutes(2)),
+      assign: { relaunches: "{% $relaunches + 1 %}" },
+    }).next(generate);
+    const failedToStart = sfn.Choice.jsonata(this, "FailedToStart?")
+      .when(
+        sfn.Condition.jsonata(
+          `{% $relaunches < 5 and ($states.input.Cause ? $contains($states.input.Cause, '"StopCode":"TaskFailedToStart"') : false) %}`,
+        ),
+        relaunch,
+      )
+      .otherwise(markFailed);
+    generate.addCatch(failedToStart, { errors: ["States.ALL"] });
 
     // 投稿はもう表示されているので、音声で失敗しても MarkFailed は資料を ready に戻す
     const tts = tasks.EcsRunTask.jsonata(this, "Tts", {
@@ -339,33 +348,15 @@ export class DopaStack extends Stack {
       taskTimeout: sfn.Timeout.duration(Duration.hours(1)),
     });
 
-    // runTask.sync はコンテナが異常終了してもタスクが止まれば成功扱いになるので、終了コードを見る
-    const exitedOk = (id: string, container: string, next: sfn.IChainable) =>
-      sfn.Choice.jsonata(this, id)
-        .when(
-          sfn.Condition.jsonata(`{% $states.input.Containers[Name = '${container}'].ExitCode = 0 %}`),
-          next,
-        )
-        .otherwise(markFailed);
-
     const generating = setStatus("MarkGenerating", "generating");
     const done = new sfn.Succeed(this, "Done");
 
-    for (const task of [parse, generate, generating, tts]) {
+    // runTask.sync は、コンテナが 0 以外の終了コードで止まったときもステートを失敗させるので、Catch だけで拾える
+    for (const task of [parse, generating, tts]) {
       task.addCatch(markFailed, { errors: ["States.ALL"] });
     }
 
-    const definition = start
-      .next(parse)
-      .next(
-        exitedOk(
-          "ParseSucceeded?",
-          "pipeline",
-          generating
-            .next(generate)
-            .next(exitedOk("GenerateSucceeded?", "pipeline", tts.next(exitedOk("TtsSucceeded?", "pipeline", done)))),
-        ),
-      );
+    const definition = start.next(parse).next(generating).next(generate).next(tts).next(done);
 
     const stateMachine = new sfn.StateMachine(this, "Pipeline", {
       queryLanguage: sfn.QueryLanguage.JSONATA,

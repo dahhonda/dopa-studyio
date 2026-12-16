@@ -219,16 +219,15 @@ Web（TypeScript）とパイプライン（Python）の間でやり取りする 
 flowchart LR
   A(["S3 Object Created"]) --> R["ReadKey（Pass）<br/>資料の id を取り出す"]
   R --> P["解析タスク<br/>Fargate<br/>タイムアウト 30 分"]
-  P --> P0{"終了コード<br/>= 0 ?"}
-  P0 -- "Yes" --> MG["MarkGenerating（Lambda）<br/>状態: 生成中"]
+  P --> MG["MarkGenerating（Lambda）<br/>状態: 生成中"]
   MG --> G["生成タスク<br/>ECS MI / GPU<br/>タイムアウト 3 時間"]
-  G -- "Retry（起動できないとき<br/>30 秒から最大 6 回）" --> G
-  G --> G0{"終了コード<br/>= 0 ?"}
-  G0 -- "Yes" --> T["音声タスク<br/>Fargate + VOICEVOX<br/>タイムアウト 1 時間"]
-  T --> T0{"終了コード<br/>= 0 ?"}
-  T0 -- "Yes" --> DONE(["完了（Succeed）"])
-  P0 & G0 & T0 -- "No" --> MF["MarkFailed（Lambda）<br/>状態: 失敗"]
-  P & MG & G & T -. "Catch" .-> MF
+  G --> T["音声タスク<br/>Fargate + VOICEVOX<br/>タイムアウト 1 時間"]
+  T --> DONE(["完了（Succeed）"])
+  G -. "Catch" .-> FS{"起動できなかった<br/>（回数が残っている）?"}
+  FS -- "Yes" --> W["WaitToRelaunch（Wait）<br/>待ってから起動し直す"]
+  W --> G
+  FS -- "No" --> MF["MarkFailed（Lambda）<br/>状態: 失敗"]
+  P & MG & T -. "Catch" .-> MF
   MF --> FAIL(["失敗（Fail）"])
 ```
 
@@ -238,8 +237,8 @@ draw.io 版は [step-functions-flow.drawio](step-functions-flow.drawio)。
 - 状態の書き込みは、基本的にタスク自身が行う（開始・進捗（n/m 件）・完了・タスク内で起きた失敗）。資料を「解析中」にするのも解析タスク自身。Lambda が書くのは、タスク自身には書けないものだけ。
   - 生成タスクを起動する前に、資料を「生成中」にする（GPU の起動を待つあいだも「解析中」のままにしないため）。
   - タスクが起動できなかった・途中で落ちた・時間切れで止められたときに、資料を「失敗」に、実行中のまま残ったジョブを失敗にする。前の世代の投稿が表示されている資料は「完了」に戻す。
-- `runTask.sync` は、コンテナが異常終了してもタスクが止まれば成功扱いになる。終了コードを Choice で確かめる。
-- GPU の在庫切れで生成タスクが起動できないときは、Retry で起動し直す（14 章の「容量不足」）。
+- `runTask.sync` は、コンテナが 0 以外の終了コードで止まったときも、タスクが起動できなかったときも、ステートを `States.TaskFailed` で失敗させる。どちらも Catch で拾う。
+- GPU の在庫切れで生成タスクが起動できないとき（停止の理由が `TaskFailedToStart`）は、待ってから起動し直す（14 章の「容量不足」）。エラー名では 0 以外の終了コードと見分けられないので、Retry ではなく、Catch のあとの Choice で停止の理由を見る。
 - 解析を GPU から切り離しているので、壊れた PDF のときは GPU の起動（10〜15 分）を待たずにすぐ失敗がわかる。
 
 ### 7.2 解析タスク（Fargate / CPU）
@@ -408,7 +407,7 @@ dopa_studyio/
 | Data API のサイズ制限 | 署名付きリクエストのボディは 1 MiB まで。64 KiB を超えると、混雑時に 503 が返ることがある | チャンク・投稿の書き込みを小分けにし、503 は待ってからリトライする |
 | ~~コールドスタート~~ | ~~Managed Instances では新しいインスタンスのイメージキャッシュが空で、毎回フルで pull する~~ | **実測済み**（2026-12-13）。タスクの投入から生成の開始まで約 8 分半（インスタンスの確保と vLLM のイメージの pull に約 6 分半、vLLM の起動に約 2 分）。重みの S3 からの読み込みは 30 秒足らず |
 | CUDA の互換性 | Managed Instances（Bottlerocket）の GPU ドライバと vLLM イメージの CUDA のバージョン差 | 2026-12-13 時点では、vLLM v0.35.0（CUDA 13 系）が `VLLM_ENABLE_CUDA_COMPATIBILITY=1` 付きで動いた。外して動くかは試していない |
-| 容量不足 | 2026-12-13 の実測では、在庫のない AZ（ap-northeast-1a）に当たると、別の AZ を探さずに数秒でタスクが失敗した（`TaskFailedToStart`、`InsufficientInstanceCapacity`）。長く PROVISIONING のまま止まる場合もあるとされる | サブネットを 3 つの AZ に置き、起動の失敗は Step Functions で間隔を広げながら 6 回（合計約 10 分）起動し直す。止まったままのときは生成ステップのタイムアウトで打ち切る。それでも失敗したら、停止の理由をジョブのエラーとして資料管理画面に出す |
+| 容量不足 | 2026-12-13 の実測では、在庫のない AZ（ap-northeast-1a）に当たると、別の AZ を探さずに数秒でタスクが失敗した（`TaskFailedToStart`、`InsufficientInstanceCapacity`）。長く PROVISIONING のまま止まる場合もあるとされる | サブネットを 3 つの AZ に置き、起動の失敗は Step Functions で待ちながら何回か（合計約 10 分）起動し直す。止まったままのときは生成ステップのタイムアウトで打ち切る。それでも失敗したら、停止の理由をジョブのエラーとして資料管理画面に出す |
 | 生成速度 | 実在の書籍 1 冊分の時間は未計測 | サンプル教材では約 3 分（ローカルの Ollama の約 3 倍速い）。実在の書籍で計測する |
 | ホストのメモリ | g6.xlarge のメモリは 16GB でぎりぎり | CPU オフロードは使わない。Run:ai Model Streamer の読み込みバッファを 4GiB に制限する |
 | GPU のクォータ | 新しいアカウントでは、G 系インスタンスのオンデマンドの vCPU 上限が 0 のことがある | デプロイ前に Service Quotas の「Running On-Demand G and VT instances」が 8 以上かを確かめる（候補のうち最大の g6.2xlarge・g5.2xlarge が 8 vCPU） |

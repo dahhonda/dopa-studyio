@@ -39,10 +39,9 @@ def _call(method: str, path: str, body: object | None = None) -> object:
 
 
 def _parse_error(error: object) -> tuple[str, bool]:
-    """Step Functions から渡ったものを、(人が読む理由, タスクが起動する前に失敗したか) にする。
+    """Catch から渡った {"Error", "Cause"} を、(人が読む理由, タスクが起動する前に失敗したか) にする。
 
-    - Catch から来たとき: {"Error", "Cause"}。Cause は runTask の結果の JSON で、停止の理由（StoppedReason）がある
-    - 終了コードの Choice から来たとき: runTask の結果そのもの（コンテナは動いた。パイプラインがジョブに失敗を書いている）
+    ECS のタスクの失敗では、Cause は runTask の結果の JSON で、停止の理由（StoppedReason）がある。
     """
     text = str(error or "")
     try:
@@ -56,9 +55,6 @@ def _parse_error(error: object) -> tuple[str, bool]:
             task = {}
         reason = task.get("StoppedReason") if isinstance(task, dict) else None
         return reason or f"{parsed['Error']}: {parsed.get('Cause')}", True
-    if isinstance(parsed, dict) and "Containers" in parsed:
-        codes = ", ".join(f"{c.get('Name')}={c.get('ExitCode')}" for c in parsed["Containers"])
-        return f"コンテナが異常終了した（終了コード {codes}、{parsed.get('StoppedReason', '')}）", False
     return text, False
 
 
