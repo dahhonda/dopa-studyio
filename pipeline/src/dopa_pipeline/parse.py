@@ -26,6 +26,8 @@ CAPTION_SEARCH_DISTANCE = 48
 PREVIEW_DPI = 144
 # しおりの行き先の位置から、見出しの文字がどれだけ上にはみ出しうるか（pt）
 TOC_DEST_TOLERANCE = 16
+# ページ番号を探す、ページの上下の帯の高さ（ページの高さに対する割合）
+PAGE_NUMBER_BAND = 0.08
 
 CAPTION_PATTERN = re.compile(r"^\s*(図|表|Figure|Fig\.|Table)\s*[0-9０-９]", re.IGNORECASE)
 PAGE_NUMBER_LINE = re.compile(r"^\s*[0-9０-９ivxlcdmIVXLCDM]+\s*$")
@@ -92,15 +94,21 @@ class _Anchor:
 def _page_text(page: pymupdf.Page, y0: float, y1: float) -> str:
     clip = pymupdf.Rect(0, y0, page.rect.width, y1)
     lines = page.get_text("text", clip=clip, sort=True).splitlines()
-    # ページ番号はページの上端か下端にしか来ないので、範囲がページの端を含むときだけ、その端の行を見る
-    # （本文の途中にある「404」だけの行などは消さない）
+    # ページ番号はページの上下の帯にしか来ないので、範囲がページの端を含むときだけ、帯の中の行を見る
+    # （本文の途中にある「404」だけの行などは消さない。番号と同じ帯に柱やフッタがあっても番号を消す）
     filled = [i for i, line in enumerate(lines) if line.strip()]
-    ends = []
-    if filled and y0 <= 0:
-        ends.append(filled[0])
-    if filled and y1 >= page.rect.height:
-        ends.append(filled[-1])
-    drop = {i for i in ends if PAGE_NUMBER_LINE.match(lines[i])}
+    band = page.rect.height * PAGE_NUMBER_BAND
+
+    def count_lines(top: float, bottom: float) -> int:
+        text = page.get_text("text", clip=pymupdf.Rect(0, top, page.rect.width, bottom), sort=True)
+        return sum(bool(line.strip()) for line in text.splitlines())
+
+    edges = []
+    if y0 <= 0:
+        edges += filled[: count_lines(0, band)]
+    if y1 >= page.rect.height:
+        edges += filled[max(0, len(filled) - count_lines(page.rect.height - band, page.rect.height)) :]
+    drop = {i for i in edges if PAGE_NUMBER_LINE.match(lines[i])}
     return "\n".join(line for i, line in enumerate(lines) if i not in drop)
 
 

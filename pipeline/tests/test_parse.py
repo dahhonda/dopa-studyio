@@ -83,9 +83,23 @@ def test_only_page_edges_are_checked_for_page_numbers():
     page.insert_text((72, 120), "404")
     page.insert_text((72, 140), "means the resource was not found.")
     page.insert_text((290, page.rect.height - 30), "12")
-    lines = _page_text(page, 0, page.rect.height).splitlines()
+    lines = [line.strip() for line in _page_text(page, 0, page.rect.height).splitlines()]
     assert "404" in lines
     assert "12" not in lines
+
+
+def test_page_numbers_next_to_headers_and_footers_are_removed():
+    page = pymupdf.open().new_page()
+    page.insert_text((72, 30), "Chapter 3 Caching")
+    page.insert_text((290, 45), "iv")
+    page.insert_text((72, 100), "Body text.")
+    page.insert_text((290, page.rect.height - 42), "46")
+    page.insert_text((72, page.rect.height - 22), "(c) 2024 Publisher")
+    lines = [line.strip() for line in _page_text(page, 0, page.rect.height).splitlines()]
+    assert "Chapter 3 Caching" in lines
+    assert "(c) 2024 Publisher" in lines
+    assert "iv" not in lines
+    assert "46" not in lines
 
 
 def test_heading_position_follows_the_bookmark_destination():
