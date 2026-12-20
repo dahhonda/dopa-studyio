@@ -9,9 +9,6 @@ __pycache__/
 /data/
 /output/
 
-# サンプル教材のビルド結果
-/samples/**/*.pdf
-
 .env
 .env.*
 .DS_Store

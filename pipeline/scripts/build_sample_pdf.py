@@ -2,7 +2,7 @@
 
     uv run scripts/build_sample_pdf.py ../samples/web-api-performance/book.md
 
-出力は原稿と同じディレクトリの book.pdf（gitignore 済み）。パイプラインの解析を一通り試せるように、
+出力は原稿と同じディレクトリの book.pdf。パイプラインの解析を一通り試せるように、
 しおり、ページ番号、コードブロック、ベクター図、埋め込み画像を含める。
 """
 
