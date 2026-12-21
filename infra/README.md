@@ -10,7 +10,7 @@
 | 生成タスク | ECS Managed Instances（g6.xlarge。在庫がなければ g6.2xlarge・g5.xlarge・g5.2xlarge）。vLLM と `dopa generate` のワーカー。ジョブがなくなると 5 分でインスタンスを止める |
 | 音声タスク | Fargate（4 vCPU / 8GB）。VOICEVOX Engine と `dopa tts` のワーカー。ショートの台本を読み上げる |
 | Step Functions | `materials/{id}/source.pdf` が置かれたら、解析 → 生成 → 音声を順に走らせる。GPU の在庫切れで生成タスクが起動できないときは、約 10 分のあいだ起動し直す |
-| Lambda | タスクが起動できなかった・途中で落ちたときに、資料とジョブを失敗にし、理由を記録する |
+| Lambda | タスク自身が書けない資料の状態を書く（生成タスクを起動する前の「生成中」と、タスクが起動できなかった・途中で落ちたときの失敗とその理由）。呼ばれたときに資料の行がなければ（処理中に削除された）、状態は書かずに S3 の `materials/{id}/` の下を消す。そのため、成功した実行でも最後に呼ぶ |
 | AWS Budgets | 月 $30 を超えたらメールで通知する（`budgetEmail` を渡したときだけ） |
 
 ## デプロイ

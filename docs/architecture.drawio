@@ -138,6 +138,14 @@
             </Array>
           </mxGeometry>
         </mxCell>
+        <mxCell id="eSTATS3" value="削除された資料のファイルを消す" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#dae8fc;exitX=0.5;exitY=0;entryX=0.9;entryY=1;" edge="1" parent="1" source="STAT" target="S3">
+          <mxGeometry x="-0.3" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1017" y="145" />
+              <mxPoint x="680" y="145" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
         <mxCell id="eECRTasks" value="イメージの pull" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="ECR" target="grpTasks">
           <mxGeometry x="0" relative="1" as="geometry" />
         </mxCell>

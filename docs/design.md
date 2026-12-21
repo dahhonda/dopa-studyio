@@ -139,6 +139,7 @@ flowchart TB
   SFN --> STAT
   PARSE & GEN & TTS & STAT -- "Data API（service_role / SigV4）" --> DB
   PARSE & GEN & TTS <--> S3
+  STAT -- "削除された資料のファイルを消す" --> S3
   ECR -- "イメージの pull" --> PARSE & GEN & TTS
   HUB -- "イメージの pull（vLLM）" --> GEN
   HUB -- "イメージの pull（VOICEVOX）" --> TTS
