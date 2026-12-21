@@ -255,29 +255,33 @@ export class DopaStack extends Stack {
     ttsTask.addToTaskRolePolicy(dataApiPolicy);
 
     // ---- 状態の書き込み（Lambda） ----
-    // タスクが起動できなかった・途中で落ちたときは、パイプライン自身が状態を書けないので、ここで書く
+    // タスクが起動できなかった・途中で落ちたときは、パイプライン自身が状態を書けないので、ここで書く。
+    // 処理中に資料が削除されていたら、パイプラインがそのあとに書いた S3 のファイルもここで消す
 
     const statusFunction = new lambda.Function(this, "MaterialStatus", {
       runtime: lambda.Runtime.PYTHON_3_13,
       handler: "material_status.handler",
       code: lambda.Code.fromAsset(path.join(here, "../lambda")),
       timeout: Duration.seconds(30),
-      environment: { AMPLIFY_BACKEND_URL: props.backendUrl },
+      environment: { AMPLIFY_BACKEND_URL: props.backendUrl, BUCKET_NAME: bucket.bucketName },
       logGroup: new logs.LogGroup(this, "MaterialStatusLogs", {
         retention: logs.RetentionDays.TWO_WEEKS,
         removalPolicy: RemovalPolicy.DESTROY,
       }),
     });
     statusFunction.addToRolePolicy(dataApiPolicy);
+    bucket.grantRead(statusFunction, "materials/*");
+    bucket.grantDelete(statusFunction, "materials/*");
 
     // ---- Step Functions ----
 
-    const setStatus = (id: string, status: string, error?: string) =>
+    // status を渡さなければ、状態は書かずに、資料が削除されていたときの片付けだけをさせる
+    const setStatus = (id: string, status?: string, error?: string) =>
       tasks.LambdaInvoke.jsonata(this, id, {
         lambdaFunction: statusFunction,
         payload: sfn.TaskInput.fromObject({
           materialId: "{% $materialId %}",
-          status,
+          ...(status ? { status } : {}),
           stage: "{% $stage %}",
           // この実行より前のジョブと見分けるため
           executionStartedAt: "{% $states.context.Execution.StartTime %}",
@@ -358,14 +362,17 @@ export class DopaStack extends Stack {
     });
 
     const generating = setStatus("MarkGenerating", "generating");
+    // 資料は音声タスクが自分で「完了」にしているので、状態は渡さない。ここで呼ぶのは、音声の合成中に資料が削除されていたときに、
+    // そのあとに書かれた音声を Lambda に消させるため（失敗した実行では MarkFailed が同じことをする）
+    const cleanUp = setStatus("CleanUpIfDeleted");
     const done = new sfn.Succeed(this, "Done");
 
     // runTask.sync は、コンテナが 0 以外の終了コードで止まったときもステートを失敗させるので、Catch だけで拾える
-    for (const task of [parse, generating, tts]) {
+    for (const task of [parse, generating, tts, cleanUp]) {
       task.addCatch(markFailed, { errors: ["States.ALL"] });
     }
 
-    const definition = start.next(parse).next(generating).next(generate).next(tts).next(done);
+    const definition = start.next(parse).next(generating).next(generate).next(tts).next(cleanUp).next(done);
 
     const stateMachine = new sfn.StateMachine(this, "Pipeline", {
       queryLanguage: sfn.QueryLanguage.JSONATA,

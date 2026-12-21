@@ -1,6 +1,6 @@
 <mxfile host="drawio">
   <diagram id="step-functions-flow" name="Step Functions のフロー">
-    <mxGraphModel dx="980" dy="390" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="390" math="0" shadow="0">
+    <mxGraphModel dx="980" dy="460" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="460" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -26,8 +26,11 @@
         <mxCell id="T" value="音声タスク&lt;br&gt;Fargate + VOICEVOX&lt;br&gt;タイムアウト 1 時間" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="305" y="300" width="130" height="60" as="geometry" />
         </mxCell>
+        <mxCell id="CU" value="CleanUpIfDeleted（Lambda）&lt;br&gt;削除されていたら片付ける" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="15" y="308" width="175" height="44" as="geometry" />
+        </mxCell>
         <mxCell id="DONE" value="完了（Succeed）" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
-          <mxGeometry x="15" y="308" width="105" height="44" as="geometry" />
+          <mxGeometry x="50" y="395" width="105" height="44" as="geometry" />
         </mxCell>
 
         <!-- 2 段のあいだ: 起動し直すループと失敗 -->
@@ -60,7 +63,10 @@
         <mxCell id="eGT" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="G" target="T">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="eTDONE" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="T" target="DONE">
+        <mxCell id="eTCU" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="T" target="CU">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eCUDONE" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="CU" target="DONE">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
@@ -97,6 +103,14 @@
         </mxCell>
         <mxCell id="eTMF" value="Catch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="T" target="MF">
           <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="eCUMF" value="Catch" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;dashed=1;labelBackgroundColor=#ffffff;fontSize=11;exitX=0.8;exitY=0;entryX=0.25;entryY=1;" edge="1" parent="1" source="CU" target="MF">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="155" y="260" />
+              <mxPoint x="337.5" y="260" />
+            </Array>
+          </mxGeometry>
         </mxCell>
         <mxCell id="eMFFAIL" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="MF" target="FAIL">
           <mxGeometry relative="1" as="geometry" />
