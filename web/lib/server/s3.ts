@@ -1,5 +1,5 @@
 import "server-only";
-import { GetObjectCommand, PutObjectCommand, S3Client, paginateListObjectsV2 } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client, paginateListObjectsV2 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // BUCKET_NAME と BUCKET_REGION は Amplify の s3 統合が渡す（サーバー側だけで読める）。
@@ -32,4 +32,18 @@ export async function listKeys(prefix: string): Promise<string[]> {
     keys.push(...(page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : [])));
   }
   return keys;
+}
+
+/** prefix で始まるオブジェクトをすべて消す。DeleteObjects は 1 回に 1000 件まで */
+export async function deletePrefix(prefix: string): Promise<void> {
+  const keys = await listKeys(prefix);
+  for (let i = 0; i < keys.length; i += 1000) {
+    const { Errors } = await s3().send(
+      new DeleteObjectsCommand({
+        Bucket: bucketName()!,
+        Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true },
+      }),
+    );
+    if (Errors?.length) throw new Error(`${Errors.length} 件のオブジェクトを消せませんでした（${Errors[0].Key}: ${Errors[0].Code}）`);
+  }
 }

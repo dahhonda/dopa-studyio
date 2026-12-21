@@ -77,8 +77,24 @@ export default function MaterialsPage() {
       : `「${m.title}」を削除しますか？投稿・ショート・いいねなどもまとめて消え、元に戻せません。`;
     if (!window.confirm(message)) return;
     setError(null);
-    // チャンク・知識項目・投稿・ショート・操作履歴は、外部キーの連鎖削除でまとめて消える。
-    // S3 の PDF・図・音声は v1 では残す（ブラウザから S3 は消せず、消すにはサーバーかパイプラインの処理が要る）
+    // S3 の PDF・図・音声は、ブラウザからは消せないのでサーバーに消してもらう。
+    // 失敗したら資料の行は残し、削除をやり直せるようにする
+    try {
+      const token = (await backend().auth.getSession()).data.session?.access_token;
+      if (!token) throw new Error("サインインし直してください。");
+      const response = await fetch(`/api/materials/${m.id}/files`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? `ステータス ${response.status}`);
+      }
+    } catch (e) {
+      setError(`削除できませんでした（${e instanceof Error ? e.message : String(e)}）`);
+      return;
+    }
+    // チャンク・知識項目・投稿・ショート・操作履歴は、外部キーの連鎖削除でまとめて消える
     const { error: deleteError } = await backend().from("materials").delete().eq("id", m.id);
     if (deleteError) setError(`削除できませんでした（${deleteError.message}）`);
     setReloadKey((k) => k + 1);

@@ -91,7 +91,7 @@
 
 - PDF を選ぶと、ブラウザから S3 へ署名付き URL で直接アップロードする。
 - 資料ごとにジョブの状態（解析中 / GPU 起動待ち / 生成中 n/m 件 / 音声生成中 / 完了 / 失敗）を表示する。画面は数秒おきに DB を確認して更新する。
-- 削除すると、その資料のチャンク・図・知識項目・投稿・ショート・操作履歴（DB の行）をまとめて消す。S3 の PDF・図・音声は v1 では残す。
+- 削除すると、その資料の S3 のファイル（PDF・図・音声）と、チャンク・図・知識項目・投稿・ショート・操作履歴（DB の行）をまとめて消す。
 - 再生成すると、生成物を置き換える（古い投稿に付いていた操作履歴は引き継がない）。
 
 ---
@@ -187,7 +187,8 @@ flowchart TB
 | `post_impressions` | id, post_id, shown_at, dwell_ms, expanded | 暗黙の行動ログ。v1 では既読の判定にだけ使う（投稿ごとにまとめたビュー `seen_posts` を読む） |
 | `shorts` | id, material_id, knowledge_item_id, generation_id, episode(jsonb), audio_s3_key, timeline(jsonb), duration_seconds | 「できれば」の範囲 |
 
-- 削除は `materials` からの `ON DELETE CASCADE` で一括削除する。S3 のオブジェクトは v1 では消さない（ブラウザからは S3 を消せない）。
+- 削除は `materials` からの `ON DELETE CASCADE` で一括削除する。
+  - その前に、サーバールート（`DELETE /api/materials/{id}/files`）が S3 の `materials/{material_id}/` を消す（ブラウザからは S3 を消せない）。ファイルを先に消すのは、途中で失敗しても資料の行が残り、削除をやり直せるようにするため。
 - 再生成は `generation_id` を新しくして生成し直し、完了したら古い世代を削除する。
 
 ### 6.2 S3 レイアウト
