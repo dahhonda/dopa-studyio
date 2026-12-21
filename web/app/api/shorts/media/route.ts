@@ -3,18 +3,18 @@ import path from "node:path";
 
 import { bucketName, listKeys, signedGetUrl } from "@/lib/server/s3";
 import { fetchAsUser } from "@/lib/server/user-backend";
+import { isUuid } from "@/lib/server/uuid";
 import { SPEAKERS, type Speaker } from "@/lib/types";
 
 // 動画画面が使う、ショートの音声と立ち絵の署名付き URL を発行する。
 // 音声は呼び出した本人のショートのものだけ（RLS で確かめる）。立ち絵は S3 の assets/characters/ にある
 // （作者の利用規約があるのでリポジトリには含めず、mise run characters が置く）。
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_IDS = 100;
 
 export async function POST(request: Request) {
   const { ids } = ((await request.json().catch(() => null)) ?? {}) as { ids?: unknown };
-  if (!Array.isArray(ids) || ids.length > MAX_IDS || !ids.every((id) => typeof id === "string" && UUID.test(id))) {
+  if (!Array.isArray(ids) || ids.length > MAX_IDS || !ids.every((id) => typeof id === "string" && isUuid(id))) {
     return Response.json({ error: `ids には ${MAX_IDS} 件までの id を渡してください` }, { status: 400 });
   }
   const local = !bucketName() && process.env.NODE_ENV === "development";
