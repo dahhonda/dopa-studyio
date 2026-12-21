@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
 
+import { LOCAL_STORAGE_ROOT } from "@/lib/server/local-storage";
 import { bucketName, listKeys, signedGetUrl } from "@/lib/server/s3";
 import { fetchAsUser } from "@/lib/server/user-backend";
 import { isUuid } from "@/lib/server/uuid";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     const characters: Partial<Record<Speaker, string>> = {};
     for (const name of SPEAKERS) {
       const key = `assets/characters/${name}.png`;
-      const file = path.resolve(process.cwd(), "..", "data", "storage", key);
+      const file = path.join(LOCAL_STORAGE_ROOT, key);
       const exists = await access(file).then(
         () => true,
         () => false,
