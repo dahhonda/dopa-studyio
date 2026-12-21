@@ -287,7 +287,10 @@ export class DopaStack extends Stack {
           executionStartedAt: "{% $states.context.Execution.StartTime %}",
           ...(error ? { error } : {}),
         }),
-      });
+      })
+        // Data API や S3 の一時的な失敗（混雑時の 503 など）でも、状態の書き込みと片付けを落とさないように、間を空けてやり直す。
+        // 何度呼んでも結果は同じになるように Lambda を書いている
+        .addRetry({ errors: [sfn.Errors.ALL], interval: Duration.seconds(5), maxAttempts: 3, backoffRate: 2 });
 
     const markFailed = setStatus("MarkFailed", "failed", "{% $states.input %}").next(
       new sfn.Fail(this, "Failed"),
